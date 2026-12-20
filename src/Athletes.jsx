@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { supabase, q } from './supabase.js';
+import { db, q } from './db.js';
 
 // No look-alike characters (0/O, 1/I) so codes are easy to read out.
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
@@ -9,21 +9,21 @@ export default function Athletes({ me, people, reload, open }) {
   const [err, setErr] = useState(null);
   const athletes = people.filter(p => p.id !== me.id);
 
-  const load = useCallback(() => q(supabase.from('invites').select('*').is('used_by', null).order('created_at'))
+  const load = useCallback(() => q(db.from('invites').select('*').is('used_by', null).order('created_at'))
     .then(setInvites).catch(e => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
 
   async function create() {
-    await q(supabase.from('invites').insert({ code: newCode(), coach_id: me.id })).catch(e => setErr(e.message));
+    await q(db.from('invites').insert({ code: newCode(), coach_id: me.id })).catch(e => setErr(e.message));
     load();
   }
   async function revoke(code) {
-    await q(supabase.from('invites').delete().eq('code', code)).catch(e => setErr(e.message));
+    await q(db.from('invites').delete().eq('code', code)).catch(e => setErr(e.message));
     load();
   }
   async function removeAthlete(p) {
     if (!confirm(`Remove ${p.full_name} from your athletes? Their data stays in their own account.`)) return;
-    await q(supabase.from('coach_athletes').delete().eq('coach_id', me.id).eq('athlete_id', p.id)).catch(e => setErr(e.message));
+    await q(db.from('coach_athletes').delete().eq('coach_id', me.id).eq('athlete_id', p.id)).catch(e => setErr(e.message));
     reload();
   }
 

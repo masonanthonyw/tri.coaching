@@ -72,6 +72,7 @@ code { font: 600 16px ui-monospace, Menlo, monospace; letter-spacing: .1em; }
 .auth { min-height: 100vh; background: var(--ink); display: grid; align-content: center; justify-items: center; gap: 22px; padding: 24px; }
 .auth .panel { width: min(420px, 100%); display: grid; gap: 12px; padding: 24px; }
 .auth h1 { font-size: 26px; }
+.auth ol.steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .brand { display: flex; align-items: center; gap: 10px; font: 700 15px Barlow, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #fff; white-space: nowrap; }
 .brand .mark { font: 400 18px Anton, Impact, sans-serif; letter-spacing: .02em; display: inline-block; transform: skewX(-10deg); background: var(--red); padding: 1px 8px; border-radius: 3px; }
 

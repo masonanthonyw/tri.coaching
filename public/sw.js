@@ -1,11 +1,11 @@
 // Network first, cache as fallback, so the app shell opens offline but updates show up right away.
-// Supabase API calls are never cached.
-const CACHE = 'tri-coach-v1';
+// Only this site's own files are cached; GitHub API calls always go to the network.
+const CACHE = 'tri-coach-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.hostname.endsWith('supabase.co')) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
     fetch(e.request)
       .then(res => {

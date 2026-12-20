@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase, q } from './supabase.js';
+import { db, q } from './db.js';
 import { fmtDuration, fmtDistance, compliance, trainingLoad } from './metrics.js';
 import { planSummary, describe } from './structure.js';
 import { Modal, Comments } from './ui.jsx';
@@ -31,9 +31,9 @@ export default function WorkoutModal({ me, athlete, workout, onClose, onSaved, o
   const hasSteps = (w.steps || []).length > 0;
 
   useEffect(() => {
-    if (w.activity_id) q(supabase.from('activities').select('*').eq('id', w.activity_id).single()).then(setAct).catch(() => setAct(null));
+    if (w.activity_id) q(db.from('activities').select('*').eq('id', w.activity_id).single()).then(setAct).catch(() => setAct(null));
   }, [w.activity_id]);
-  useEffect(() => { if (isNew && !inLibrary) q(supabase.from('library').select('*').order('title')).then(setLib).catch(() => {}); }, [isNew, inLibrary]);
+  useEffect(() => { if (isNew && !inLibrary) q(db.from('library').select('*').order('title')).then(setLib).catch(() => {}); }, [isNew, inLibrary]);
 
   // Planned totals: from the structure when there is one, otherwise what the coach typed.
   function plannedRow() {
@@ -49,32 +49,32 @@ export default function WorkoutModal({ me, athlete, workout, onClose, onSaved, o
     try {
       const row = { ...pick(w), title: w.title.trim() || `${cap(w.sport)} workout`, ...plannedRow(), session_rpe: +w.session_rpe || null };
       if (inLibrary) {
-        if (libraryItem.id) await q(supabase.from('library').update({ title: row.title, sport: row.sport, data: row }).eq('id', libraryItem.id));
-        else await q(supabase.from('library').insert({ title: row.title, sport: row.sport, data: row }));
-      } else if (isNew) await q(supabase.from('workouts').insert({ ...row, athlete_id: athlete.id, date: w.date, log: w.log, created_by: me.id }));
-      else await q(supabase.from('workouts').update({ ...row, date: w.date, log: w.log }).eq('id', w.id));
+        if (libraryItem.id) await q(db.from('library').update({ title: row.title, sport: row.sport, data: row }).eq('id', libraryItem.id));
+        else await q(db.from('library').insert({ title: row.title, sport: row.sport, data: row }));
+      } else if (isNew) await q(db.from('workouts').insert({ ...row, athlete_id: athlete.id, date: w.date, log: w.log, created_by: me.id }));
+      else await q(db.from('workouts').update({ ...row, date: w.date, log: w.log }).eq('id', w.id));
       onSaved(); onClose();
     } catch (e) { setMsg({ ok: false, text: e.message }); }
   }
   async function saveToLibrary() {
     const row = { ...pick(w), ...plannedRow(), title: w.title.trim() || `${cap(w.sport)} workout` };
-    await q(supabase.from('library').insert({ title: row.title, sport: row.sport, data: row }))
+    await q(db.from('library').insert({ title: row.title, sport: row.sport, data: row }))
       .then(() => setMsg({ ok: true, text: 'Saved to your library.' })).catch(e => setMsg({ ok: false, text: e.message }));
   }
   async function remove() {
     if (!confirm(inLibrary ? 'Delete this library workout?' : 'Delete this workout?')) return;
-    if (inLibrary) await q(supabase.from('library').delete().eq('id', libraryItem.id));
-    else await q(supabase.from('workouts').delete().eq('id', w.id));
+    if (inLibrary) await q(db.from('library').delete().eq('id', libraryItem.id));
+    else await q(db.from('workouts').delete().eq('id', w.id));
     onSaved(); onClose();
   }
   async function copyTo() {
     const date = prompt('Copy to which date? (YYYY-MM-DD)', D.addDays(w.date, 7));
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    await q(supabase.from('workouts').insert({ ...pick(w), ...plannedRow(), athlete_id: athlete.id, date, created_by: me.id }))
+    await q(db.from('workouts').insert({ ...pick(w), ...plannedRow(), athlete_id: athlete.id, date, created_by: me.id }))
       .then(() => { setMsg({ ok: true, text: `Copied to ${D.label(date)}.` }); onSaved(); }).catch(e => setMsg({ ok: false, text: e.message }));
   }
   async function unlink() {
-    await q(supabase.from('workouts').update({ activity_id: null }).eq('id', w.id));
+    await q(db.from('workouts').update({ activity_id: null }).eq('id', w.id));
     set({ activity_id: null }); setAct(null); onSaved();
   }
   function applyTemplate(key) {
@@ -172,7 +172,7 @@ export default function WorkoutModal({ me, athlete, workout, onClose, onSaved, o
         <>
           {lifts && <StrengthLog exercises={w.exercises} log={w.log || {}} onChange={log => set({ log })} />}
           {isNew ? <p className="muted">Save the workout first, then mark it complete.</p>
-            : <ManualComplete w={w} athlete={athlete} onDone={a => { set({ activity_id: a.id }); setAct(a); onSaved(); }} saveLog={() => q(supabase.from('workouts').update({ log: w.log }).eq('id', w.id))} />}
+            : <ManualComplete w={w} athlete={athlete} onDone={a => { set({ activity_id: a.id }); setAct(a); onSaved(); }} saveLog={() => q(db.from('workouts').update({ log: w.log }).eq('id', w.id))} />}
         </>
       ))}
 
@@ -198,8 +198,8 @@ function ManualComplete({ w, athlete, onDone, saveLog }) {
         np: sport === 'bike' && +f.avg_power ? +f.avg_power : null, rpe: +f.rpe || null, notes: f.notes,
         avg_speed: +f.distance && f.duration ? +f.distance / f.duration : null,
       };
-      const [saved] = await q(supabase.from('activities').insert({ ...a, ...trainingLoad(a, athlete) }).select());
-      await q(supabase.from('workouts').update({ activity_id: saved.id, log: w.log }).eq('id', w.id));
+      const [saved] = await q(db.from('activities').insert({ ...a, ...trainingLoad(a, athlete) }).select());
+      await q(db.from('workouts').update({ activity_id: saved.id, log: w.log }).eq('id', w.id));
       onDone(saved);
     } catch (e) { setErr(e.message); }
   }

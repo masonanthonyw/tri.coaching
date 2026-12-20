@@ -1,47 +1,69 @@
-// On-device backend with the same API shape as the Supabase calls the app makes.
-// Accounts and data live in this browser's IndexedDB, so nothing leaves the device.
-// shortcut: accounts are per device (a coach can't see an athlete on another iPad); fill in config.js to switch to Supabase for that.
+// The app's backend: a small query API (shaped like Supabase's) over one JSON file, data/db.json in the
+// GitHub repo (see github.js). Which account is signed in stays on each device; everything else is in GitHub.
+import { readData, writeData, getToken, setToken } from './github.js';
 
-const DB_NAME = 'tri-coach', KEY = 'state';
-const empty = () => ({ users: [], session: null, profiles: [], coach_athletes: [], invites: [], activities: [], workouts: [], comments: [], library: [] });
-let state = null;
+const empty = () => ({ users: [], profiles: [], coach_athletes: [], invites: [], activities: [], workouts: [], comments: [], library: [] });
+let state = null, sha = null, saving = Promise.resolve(), busy = 0;
+let session = JSON.parse(localStorage.getItem('session') || 'null');
 const listeners = new Set();
 
-function idb(mode, fn) {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open(DB_NAME, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('kv');
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const tx = open.result.transaction('kv', mode);
-      const req = fn(tx.objectStore('kv'));
-      tx.oncomplete = () => resolve(req?.result);
-      tx.onerror = () => reject(tx.error);
-    };
-  });
-}
 async function load() {
   if (!state) {
-    state = { ...empty(), ...((await idb('readonly', s => s.get(KEY))) || {}) };
-    navigator.storage?.persist?.(); // ask Safari not to evict the data
+    const remote = await readData();
+    state = { ...empty(), ...remote.data };
+    sha = remote.sha;
   }
   return state;
 }
-const save = () => idb('readwrite', s => s.put(state, KEY));
+// Saves run one at a time so each one sends the sha the previous one got back.
+function save() {
+  const snapshot = JSON.stringify(state);
+  saving = saving.catch(() => {}).then(async () => {
+    try { sha = await writeData(JSON.parse(snapshot), sha); }
+    catch (err) { state = null; throw err; } // reload from GitHub on the next call
+  });
+  return saving;
+}
+const emit = (event = 'change') => listeners.forEach(fn => fn(event, session));
+
+// When the app comes back to the front, pick up changes made on another device.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !state || !getToken()) return;
+  const remote = await readData().catch(() => null);
+  if (remote && remote.sha !== sha && !busy) { state = { ...empty(), ...remote.data }; sha = remote.sha; emit('refresh'); }
+});
+
+export async function connect(token) {
+  setToken(token);
+  state = null;
+  try { await load(); } catch (err) { setToken(null); throw err; }
+}
+export function disconnect() { setToken(null); state = null; setSession(null); }
 
 export async function exportData() { return JSON.stringify(await load()); }
 export async function importData(json) {
   const next = JSON.parse(json);
   if (!Array.isArray(next.users) || !Array.isArray(next.activities)) throw new Error('Not a Tri Coach backup file');
-  state = { ...empty(), ...next, session: state?.session ?? null };
+  await load();
+  delete next.session; // older backups carried the device's sign-in
+  state = { ...empty(), ...next };
   await save();
 }
 
 const uid = () => crypto.randomUUID();
-const me = () => state.session?.user.id;
-async function hash(password, salt) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + password));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const me = () => session?.user.id;
+function setSession(s) {
+  session = s;
+  s ? localStorage.setItem('session', JSON.stringify(s)) : localStorage.removeItem('session');
+  emit();
+}
+// The data file is public, so passwords get a slow salted hash.
+const ITER = 210000;
+async function hash(password, salt, iterations = ITER) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations }, key, 256);
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 const fail = message => ({ data: null, error: { message } });
 const canSee = athleteId => athleteId === me() || state.coach_athletes.some(l => l.coach_id === me() && l.athlete_id === athleteId);
@@ -78,7 +100,7 @@ class Query {
   update(row) { this.op = 'update'; this.row = row; return this; }
   delete() { this.op = 'delete'; return this; }
   single() { this.one = true; return this; }
-  then(resolve, reject) { return this.run().then(resolve, reject); }
+  then(resolve, reject) { busy++; return this.run().finally(() => busy--).then(resolve, reject); }
   async run() {
     await load();
     if (!me()) return fail('Not signed in');
@@ -112,10 +134,8 @@ class Query {
   }
 }
 
-const emit = () => listeners.forEach(fn => fn('change', state.session));
 
-export const localClient = {
-  local: true,
+export const db = {
   from: table => new Query(table),
   async rpc(name, { invite_code }) {
     await load();
@@ -130,39 +150,45 @@ export const localClient = {
     return { data: null, error: null };
   },
   auth: {
-    async getSession() { await load(); return { data: { session: state.session }, error: null }; },
+    async getSession() { return { data: { session: getToken() ? session : null }, error: null }; },
     onAuthStateChange(fn) { listeners.add(fn); return { data: { subscription: { unsubscribe: () => listeners.delete(fn) } } }; },
     async signUp({ email, password, options }) {
       await load();
       email = email.trim().toLowerCase();
-      if (state.users.some(u => u.email === email)) return fail('An account with this email already exists on this device');
+      if (state.users.some(u => u.email === email)) return fail('That username is taken');
       const id = uid(), salt = uid();
-      state.users.push({ id, email, salt, hash: await hash(password, salt) });
+      state.users.push({ id, email, salt, iter: ITER, hash: await hash(password, salt) });
       const { full_name = '', role } = options?.data || {};
       state.profiles.push({ id, full_name, role: role === 'coach' ? 'coach' : 'athlete', created_at: new Date().toISOString() });
-      state.session = { user: { id, email } };
-      await save(); emit();
-      return { data: { session: state.session }, error: null };
+      await save();
+      setSession({ user: { id, email } });
+      return { data: { session }, error: null };
     },
     async signInWithPassword({ email, password }) {
       await load();
       const u = state.users.find(x => x.email === email.trim().toLowerCase());
-      if (!u || u.hash !== await hash(password, u.salt)) return fail('Wrong email or password');
-      state.session = { user: { id: u.id, email: u.email } };
-      await save(); emit();
-      return { data: { session: state.session }, error: null };
+      // Accounts from before the move to GitHub have no iter and must reset their password.
+      if (!u?.iter || u.hash !== await hash(password, u.salt, u.iter)) return fail('Wrong username or password');
+      setSession({ user: { id: u.id, email: u.email } });
+      return { data: { session }, error: null };
     },
-    async signOut() { await load(); state.session = null; await save(); emit(); return { error: null }; },
-    async resetPasswordForEmail() { return fail('Password reset needs the online version'); },
-    // Accounts never leave this device and whoever holds it can already read them, so a reset here exposes nothing new.
-    async resetLocalPassword({ email, password }) {
+    async signOut() { setSession(null); return { error: null }; },
+    // Whoever can write the repo can already change any account, so a reset here exposes nothing new.
+    async resetPassword({ email, password }) {
       await load();
       const u = state.users.find(x => x.email === email.trim().toLowerCase());
-      if (!u) return fail('No account with this email here. Safari and the Home Screen app keep separate accounts, so try the other one.');
-      u.salt = uid(); u.hash = await hash(password, u.salt);
-      state.session = { user: { id: u.id, email: u.email } };
-      await save(); emit();
-      return { data: { session: state.session }, error: null };
+      if (!u) return fail('No account with that username');
+      u.salt = uid(); u.iter = ITER; u.hash = await hash(password, u.salt);
+      await save();
+      setSession({ user: { id: u.id, email: u.email } });
+      return { data: { session }, error: null };
     },
   },
 };
+
+// Throw on errors so callers can show them.
+export async function q(promise) {
+  const { data, error } = await promise;
+  if (error) throw new Error(error.message);
+  return data;
+}

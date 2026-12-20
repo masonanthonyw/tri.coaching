@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { supabase, q } from './supabase.js';
+import { db, q } from './db.js';
 import { fmtDuration } from './metrics.js';
 import templates from './templates.json';
 import WorkoutModal, { SPORTS } from './WorkoutModal.jsx';
@@ -13,7 +13,7 @@ export default function Library({ me, athlete }) {
   const [sport, setSport] = useState('');
   const [edit, setEdit] = useState(null);
   const [msg, setMsg] = useState(null);
-  const load = useCallback(() => q(supabase.from('library').select('*').order('title')).then(setItems).catch(e => setMsg({ ok: false, text: e.message })), []);
+  const load = useCallback(() => q(db.from('library').select('*').order('title')).then(setItems).catch(e => setMsg({ ok: false, text: e.message })), []);
   useEffect(() => { load(); }, [load]);
 
   const all = [...templates.map((t, i) => ({ ...t, id: `b${i}`, builtin: true })), ...items].filter(t => !sport || t.sport === sport);
@@ -21,7 +21,7 @@ export default function Library({ me, athlete }) {
   async function schedule(t) {
     const date = prompt(`Put "${t.title}" on ${athlete.full_name}'s calendar on which date? (YYYY-MM-DD)`, D.today());
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    await q(supabase.from('workouts').insert({ ...structuredClone(t.data), athlete_id: athlete.id, date, created_by: me.id }))
+    await q(db.from('workouts').insert({ ...structuredClone(t.data), athlete_id: athlete.id, date, created_by: me.id }))
       .then(() => setMsg({ ok: true, text: `Added to ${D.label(date)}.` })).catch(e => setMsg({ ok: false, text: e.message }));
   }
 

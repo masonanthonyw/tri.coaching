@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase, q } from './supabase.js';
+import { db, q } from './db.js';
 import { trainingLoad, fmtDuration, fmtDistance, fmtSpeedFor, timeInZones, POWER_ZONES, HR_ZONES, PACE_ZONES, ZONE_COLORS, MILE } from './metrics.js';
 import { Modal, Comments } from './ui.jsx';
 
@@ -13,7 +13,7 @@ export default function ActivityModal({ me, athlete, activityId, onClose, onSave
   const [tab, setTab] = useState('summary');
   const [err, setErr] = useState(null);
   useEffect(() => {
-    q(supabase.from('activities').select('*').eq('id', activityId).single()).then(setA).catch(e => setErr(e.message));
+    q(db.from('activities').select('*').eq('id', activityId).single()).then(setA).catch(e => setErr(e.message));
   }, [activityId]);
   if (!a) return <Modal title="Activity" onClose={onClose}>{err ? <p className="err">{err}</p> : <p className="muted">Loading…</p>}</Modal>;
 
@@ -49,18 +49,18 @@ export default function ActivityModal({ me, athlete, activityId, onClose, onSave
     try {
       const patch = { title: f.get('title'), rpe: +f.get('rpe') || null, notes: f.get('notes') };
       const next = { ...a, ...patch };
-      await q(supabase.from('activities').update({ ...patch, ...(a.tss == null || a.tss_method === 'rpe' ? trainingLoad(next, athlete) : {}) }).eq('id', a.id));
+      await q(db.from('activities').update({ ...patch, ...(a.tss == null || a.tss_method === 'rpe' ? trainingLoad(next, athlete) : {}) }).eq('id', a.id));
       setA(next); onSaved(); setErr('Saved');
     } catch (e) { setErr(e.message); }
   }
   async function recalc() {
     const load = trainingLoad(a, athlete);
-    await q(supabase.from('activities').update(load).eq('id', a.id));
+    await q(db.from('activities').update(load).eq('id', a.id));
     setA({ ...a, ...load }); onSaved();
   }
   async function remove() {
     if (!confirm('Delete this activity?')) return;
-    await q(supabase.from('activities').delete().eq('id', a.id));
+    await q(db.from('activities').delete().eq('id', a.id));
     onSaved(); onClose();
   }
 

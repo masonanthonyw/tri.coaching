@@ -10,8 +10,7 @@ A triathlon training and coaching web app (installable on iPad from Safari: Shar
 
 ## Where data lives
 
-With `src/config.js` empty, accounts and data are stored on the device (IndexedDB). Settings has a backup download and restore.
-To share data between devices and coach athletes on their own phones, create a free Supabase project, run `supabase/schema.sql` in its SQL editor, and put the project URL and anon key in `src/config.js`.
+All accounts and data are saved in `data/db.json` in this repo, through the GitHub API. Each device pastes a fine-grained token (this repo only, Contents: Read and write) once; it is kept in that browser's storage only. Every save is a commit, so the history is in git. Saving data does not redeploy the site. The repo is public, so keep personal details out.
 
 ## Develop
 

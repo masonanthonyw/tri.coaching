@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { supabase, q } from './supabase.js';
+import { db, q } from './db.js';
 
 // No close on backdrop tap: a stray tap shouldn't throw away a half-built workout.
 export function Modal({ title, onClose, actions, children }) {
@@ -27,7 +27,7 @@ export function Comments({ me, athleteId, workoutId, activityId }) {
   const [text, setText] = useState('');
   const [err, setErr] = useState(null);
   const load = useCallback(async () => {
-    let query = supabase.from('comments').select('*, author:profiles!comments_author_id_fkey(full_name)').order('created_at');
+    let query = db.from('comments').select('*, author:profiles!comments_author_id_fkey(full_name)').order('created_at');
     query = workoutId ? query.eq('workout_id', workoutId) : query.eq('activity_id', activityId);
     setList(await q(query));
   }, [workoutId, activityId]);
@@ -37,7 +37,7 @@ export function Comments({ me, athleteId, workoutId, activityId }) {
     e.preventDefault();
     if (!text.trim()) return;
     try {
-      await q(supabase.from('comments').insert({ athlete_id: athleteId, workout_id: workoutId || null, activity_id: activityId || null, body: text.trim() }));
+      await q(db.from('comments').insert({ athlete_id: athleteId, workout_id: workoutId || null, activity_id: activityId || null, body: text.trim() }));
       setText(''); load();
     } catch (e) { setErr(e.message); }
   }

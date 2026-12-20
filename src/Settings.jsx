@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase, q, isLocal } from './supabase.js';
-import { exportData, importData } from './localdb.js';
+import { db, q, exportData, importData, disconnect } from './db.js';
+import { FILE_URL, PATH } from './github.js';
 import { parsePace, fmtDuration, POWER_ZONES, HR_ZONES } from './metrics.js';
 
 const mmss = s => (s ? fmtDuration(s) : '');
@@ -12,7 +12,7 @@ export default function Settings({ me, athlete, reload }) {
 
   useEffect(() => {
     if (!self) return;
-    q(supabase.from('coach_athletes').select('coach_id, coach:profiles!coach_athletes_coach_id_fkey(full_name)').eq('athlete_id', me.id))
+    q(db.from('coach_athletes').select('coach_id, coach:profiles!coach_athletes_coach_id_fkey(full_name)').eq('athlete_id', me.id))
       .then(setCoaches).catch(() => {});
   }, [self, me.id]);
 
@@ -25,25 +25,25 @@ export default function Settings({ me, athlete, reload }) {
       run_threshold_pace: f.run_threshold_pace ? parsePace(f.run_threshold_pace) : null,
       swim_css: f.swim_css ? parsePace(f.swim_css) : null,
     };
-    try { await q(supabase.from('profiles').update(row).eq('id', athlete.id)); setMsg({ ok: true, text: 'Saved' }); reload(); }
+    try { await q(db.from('profiles').update(row).eq('id', athlete.id)); setMsg({ ok: true, text: 'Saved' }); reload(); }
     catch (e) { setMsg({ ok: false, text: e.message }); }
   }
   async function join(e) {
     e.preventDefault();
     const code = new FormData(e.target).get('code').trim();
-    try { await q(supabase.rpc('accept_invite', { invite_code: code })); setMsg({ ok: true, text: 'You joined your coach.' }); e.target.reset(); reload(); }
+    try { await q(db.rpc('accept_invite', { invite_code: code })); setMsg({ ok: true, text: 'You joined your coach.' }); e.target.reset(); reload(); }
     catch (e) { setMsg({ ok: false, text: e.message }); }
   }
   async function leave(coachId) {
     if (!confirm('Stop sharing your training with this coach?')) return;
-    await q(supabase.from('coach_athletes').delete().eq('coach_id', coachId).eq('athlete_id', me.id));
+    await q(db.from('coach_athletes').delete().eq('coach_id', coachId).eq('athlete_id', me.id));
     setCoaches(coaches.filter(c => c.coach_id !== coachId));
   }
 
   return (
     <section>
       <div className="toolbar"><h1>{self ? 'Settings' : `${athlete.full_name}: thresholds`}</h1>
-        {self && <button className="btn ghost sm" onClick={() => supabase.auth.signOut()}>Sign out</button>}</div>
+        {self && <button className="btn ghost sm" onClick={() => db.auth.signOut()}>Sign out</button>}</div>
       {msg && <p className={msg.ok ? 'ok' : 'err'} role="status">{msg.text}</p>}
 
       <form className="panel stack" onSubmit={save} key={athlete.id}>
@@ -79,7 +79,7 @@ export default function Settings({ me, athlete, reload }) {
         </div>
       )}
 
-      {self && isLocal && <Backup setMsg={setMsg} />}
+      {self && <Backup setMsg={setMsg} />}
 
       {self && (
         <div className="panel stack">
@@ -101,17 +101,18 @@ function Backup({ setMsg }) {
   async function restore(e) {
     const file = e.target.files[0];
     e.target.value = '';
-    if (!file || !confirm('Replace everything on this device with this backup?')) return;
+    if (!file || !confirm('Replace all the app data in GitHub with this backup?')) return;
     try { await importData(await file.text()); location.reload(); }
     catch (err) { setMsg({ ok: false, text: err.message }); }
   }
   return (
     <div className="panel stack">
-      <p className="eyebrow">Backup</p>
-      <p>Your accounts and workouts are saved on this device only. Download a backup now and then, and restore it on a new device.</p>
+      <p className="eyebrow">Data</p>
+      <p>Everything is saved in <a href={FILE_URL} target="_blank" rel="noreferrer">{PATH}</a> in your GitHub repo, and every change is a commit, so its history is kept there too.</p>
       <div className="row gap">
         <button className="btn ink sm" onClick={download}>Download backup</button>
         <label className="btn ghost sm">Restore backup<input type="file" accept=".json,application/json" hidden onChange={restore} /></label>
+        <button className="btn ghost sm" onClick={() => confirm('Remove the GitHub token from this device? You will need to paste it again.') && (disconnect(), location.reload())}>Disconnect this device</button>
       </div>
     </div>
   );

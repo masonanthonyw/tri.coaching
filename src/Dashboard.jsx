@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase, q } from './supabase.js';
+import { db, q } from './db.js';
 import { pmc, fmtDuration, fmtDistance, fmtSpeedFor, PEAK_WINDOWS } from './metrics.js';
 import * as D from './dates.js';
 
@@ -18,8 +18,8 @@ export default function Dashboard({ athlete }) {
   useEffect(() => {
     setActs(null);
     Promise.all([
-      q(supabase.from('activities').select('date, sport, duration_s, distance_m, tss, peaks').eq('athlete_id', athlete.id).gte('date', from).lte('date', t)),
-      q(supabase.from('workouts').select('date, planned_tss').eq('athlete_id', athlete.id).gt('date', t).lte('date', to)),
+      q(db.from('activities').select('date, sport, duration_s, distance_m, tss, peaks').eq('athlete_id', athlete.id).gte('date', from).lte('date', t)),
+      q(db.from('workouts').select('date, planned_tss').eq('athlete_id', athlete.id).gt('date', t).lte('date', to)),
     ]).then(([a, p]) => { setActs(a); setPlan(p); }).catch(e => setErr(e.message));
   }, [athlete.id]);
 

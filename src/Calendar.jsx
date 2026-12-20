@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { supabase, q } from './supabase.js';
+import { db, q } from './db.js';
 import { trainingLoad, compliance, fmtDuration, fmtDistance, fmtSpeedFor, pmc } from './metrics.js';
 import * as D from './dates.js';
 import WorkoutModal from './WorkoutModal.jsx';
@@ -16,15 +16,15 @@ export async function uploadFiles(files, athlete) {
     try {
       for (const a of await parseFile(file)) {
         if (a.start_time) {
-          const dup = await q(supabase.from('activities').select('id').eq('athlete_id', athlete.id).eq('start_time', a.start_time));
+          const dup = await q(db.from('activities').select('id').eq('athlete_id', athlete.id).eq('start_time', a.start_time));
           if (dup.length) { results.push(`${file.name}: already uploaded`); continue; }
         }
         const row = { ...a, ...trainingLoad(a, athlete), athlete_id: athlete.id, source: 'file' };
-        const [saved] = await q(supabase.from('activities').insert(row).select('id, date, sport'));
-        const open = await q(supabase.from('workouts').select('id, sport').eq('athlete_id', athlete.id)
+        const [saved] = await q(db.from('activities').insert(row).select('id, date, sport'));
+        const open = await q(db.from('workouts').select('id, sport').eq('athlete_id', athlete.id)
           .eq('date', saved.date).is('activity_id', null));
         const match = open.find(w => w.sport === saved.sport) || open.find(w => w.sport === 'brick' && ['bike', 'run'].includes(saved.sport));
-        if (match) await q(supabase.from('workouts').update({ activity_id: saved.id }).eq('id', match.id));
+        if (match) await q(db.from('workouts').update({ activity_id: saved.id }).eq('id', match.id));
         results.push(`${file.name}: ${a.sport} ${fmtDuration(a.duration_s)}${match ? ', matched to plan' : ''}`);
       }
     } catch (e) { results.push(`${file.name}: ${e.message}`); }
@@ -44,9 +44,9 @@ export default function Calendar({ me, athlete }) {
 
   const load = useCallback(async () => {
     const [workouts, activities, history] = await Promise.all([
-      q(supabase.from('workouts').select('*').eq('athlete_id', athlete.id).gte('date', start).lte('date', end)),
-      q(supabase.from('activities').select(LIST).eq('athlete_id', athlete.id).gte('date', start).lte('date', end)),
-      q(supabase.from('activities').select('date, tss').eq('athlete_id', athlete.id).gte('date', histFrom).lt('date', start)),
+      q(db.from('workouts').select('*').eq('athlete_id', athlete.id).gte('date', start).lte('date', end)),
+      q(db.from('activities').select(LIST).eq('athlete_id', athlete.id).gte('date', start).lte('date', end)),
+      q(db.from('activities').select('date, tss').eq('athlete_id', athlete.id).gte('date', histFrom).lt('date', start)),
     ]);
     setData({ workouts, activities, history });
   }, [athlete.id, start, end, histFrom]);
