@@ -154,5 +154,15 @@ export const localClient = {
     },
     async signOut() { await load(); state.session = null; await save(); emit(); return { error: null }; },
     async resetPasswordForEmail() { return fail('Password reset needs the online version'); },
+    // Accounts never leave this device and whoever holds it can already read them, so a reset here exposes nothing new.
+    async resetLocalPassword({ email, password }) {
+      await load();
+      const u = state.users.find(x => x.email === email.trim().toLowerCase());
+      if (!u) return fail('No account with this email here. Safari and the Home Screen app keep separate accounts, so try the other one.');
+      u.salt = uid(); u.hash = await hash(password, u.salt);
+      state.session = { user: { id: u.id, email: u.email } };
+      await save(); emit();
+      return { data: { session: state.session }, error: null };
+    },
   },
 };

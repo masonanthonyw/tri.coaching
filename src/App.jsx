@@ -40,6 +40,8 @@ function Auth() {
           options: { data: { full_name: f.full_name.trim(), role: f.role }, emailRedirectTo: location.origin + location.pathname },
         }));
         if (!data.session) setMsg({ ok: true, text: 'Check your email to confirm your account, then sign in.' });
+      } else if (isLocal) {
+        await q(supabase.auth.resetLocalPassword({ email: f.email, password: f.password }));
       } else {
         await q(supabase.auth.resetPasswordForEmail(f.email, { redirectTo: location.origin + location.pathname }));
         setMsg({ ok: true, text: 'Password reset email sent.' });
@@ -67,15 +69,15 @@ function Auth() {
             </div>
           </div>
         </>}
-        <label>Email<input type="email" value={f.email} onChange={set('email')} autoComplete="email" required /></label>
-        {mode !== 'reset' && <label>Password<input type="password" value={f.password} onChange={set('password')} minLength={8}
-          autoComplete={mode === 'up' ? 'new-password' : 'current-password'} required /></label>}
+        <label>Email<input type="email" value={f.email} onChange={set('email')} autoComplete="username" required /></label>
+        {(mode !== 'reset' || isLocal) && <label>{mode === 'reset' ? 'New password' : 'Password'}<input type="password" value={f.password} onChange={set('password')} minLength={8}
+          autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required /></label>}
         {msg && <p className={msg.ok ? 'ok' : 'err'} role="status">{msg.text}</p>}
-        <button className="btn red" disabled={busy}>{busy ? 'Please wait…' : mode === 'up' ? 'Create account' : mode === 'in' ? 'Sign in' : 'Send reset email'}</button>
+        <button className="btn red" disabled={busy}>{busy ? 'Please wait…' : mode === 'up' ? 'Create account' : mode === 'in' ? 'Sign in' : isLocal ? 'Set new password' : 'Send reset email'}</button>
         <div className="row between">
           {mode !== 'in' && <button type="button" className="link" onClick={() => setMode('in')}>Have an account? Sign in</button>}
           {mode !== 'up' && <button type="button" className="link" onClick={() => setMode('up')}>Create an account</button>}
-          {mode === 'in' && !isLocal && <button type="button" className="link" onClick={() => setMode('reset')}>Forgot password</button>}
+          {mode === 'in' && <button type="button" className="link" onClick={() => setMode('reset')}>Forgot password</button>}
         </div>
         {isLocal && <p className="small muted">Accounts and workouts are saved on this device only.</p>}
       </form>
