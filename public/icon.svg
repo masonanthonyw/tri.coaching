@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0B0B0C"/>
+  <rect y="472" width="512" height="40" fill="#D8132B"/>
+  <g transform="translate(256 250) skewX(-10)" font-family="Anton, Impact, 'Arial Narrow Bold', sans-serif" font-size="200" text-anchor="middle">
+    <text x="-12" y="70" fill="#FFFFFF">TR<tspan fill="#F2263B">I</tspan></text>
+  </g>
+  <rect x="70" y="232" width="372" height="10" fill="#0B0B0C"/>
+  <text x="256" y="410" fill="#FFFFFF" font-family="Barlow, Arial, sans-serif" font-weight="700" font-size="40" letter-spacing="10" text-anchor="middle">MWA</text>
+</svg>
