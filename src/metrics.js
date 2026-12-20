@@ -35,7 +35,52 @@ export function trainingLoad(a, athlete) {
     return { ...done(i, 'swim'), tss: Math.round((s / 3600) * i ** 3 * 1000) / 10 }; // swim TSS is cubic
   }
   if (a.avg_hr && athlete.lthr) return done(a.avg_hr / athlete.lthr, 'hr');
+  if (a.rpe) return done(0.45 + a.rpe * 0.055, 'rpe'); // session RPE, e.g. for strength
   return { tss: null, intensity: null, tss_method: null };
+}
+
+// Best average over each window (seconds) from a 1 Hz series.
+export const PEAK_WINDOWS = [5, 15, 30, 60, 300, 600, 1200, 1800, 3600];
+export function peaks(series, windows = PEAK_WINDOWS) {
+  const out = {};
+  for (const w of windows) {
+    if (series.length < w) break;
+    let sum = 0, best = 0;
+    for (let i = 0; i < series.length; i++) {
+      sum += series[i] || 0;
+      if (i >= w) sum -= series[i - w] || 0;
+      if (i >= w - 1 && sum > best) best = sum;
+    }
+    out[w] = Math.round((best / w) * 100) / 100;
+  }
+  return out;
+}
+
+// Aerobic decoupling: % drop in output per heartbeat from the first half to the second half.
+export function decoupling(output, hr) {
+  const n = Math.min(output.length, hr.length);
+  if (n < 1200) return null; // needs ~20 min
+  const ef = (a, b) => {
+    let o = 0, h = 0;
+    for (let i = a; i < b; i++) { o += output[i] || 0; h += hr[i] || 0; }
+    return h ? o / h : 0;
+  };
+  const e1 = ef(0, n >> 1), e2 = ef(n >> 1, n);
+  return e1 ? Math.round(((e1 - e2) / e1) * 1000) / 10 : null;
+}
+
+// Seconds in each zone from chart samples [t, ...values]; zones are [name, lowPct, highPct] of a threshold.
+export function timeInZones(samples, idx, base, zones) {
+  const secs = zones.map(() => 0);
+  for (let i = 1; i < samples.length; i++) {
+    const v = samples[i][idx];
+    if (v == null) continue;
+    const pct = (v / base) * 100;
+    let z = zones.findIndex(([, , hi]) => pct <= hi + 0.999);
+    if (z < 0) z = zones.length - 1;
+    secs[z] += Math.min(samples[i][0] - samples[i - 1][0], 60);
+  }
+  return secs;
 }
 
 // Fitness (CTL, 42-day), fatigue (ATL, 7-day), form (TSB = yesterday's CTL - ATL).
@@ -96,4 +141,7 @@ export const parsePace = str => { // "7:30" -> 450
 // Coggan power zones and Friel HR zones, as % of threshold.
 export const POWER_ZONES = [['Z1 Recovery', 0, 55], ['Z2 Endurance', 56, 75], ['Z3 Tempo', 76, 90],
   ['Z4 Threshold', 91, 105], ['Z5 VO2max', 106, 120], ['Z6 Anaerobic', 121, 150]];
-export const HR_ZONES = [['Z1', 0, 81], ['Z2', 82, 89], ['Z3', 90, 93], ['Z4', 94, 99], ['Z5', 100, 106]];
+export const HR_ZONES = [['Z1 Recovery', 0, 81], ['Z2 Aerobic', 82, 89], ['Z3 Tempo', 90, 93], ['Z4 Threshold', 94, 99], ['Z5 VO2max', 100, 150]];
+// Run pace zones as % of threshold speed (Friel-style).
+export const PACE_ZONES = [['Z1 Recovery', 0, 77], ['Z2 Aerobic', 78, 87], ['Z3 Tempo', 88, 94], ['Z4 Threshold', 95, 100], ['Z5 VO2max', 101, 200]];
+export const ZONE_COLORS = ['#9CA3AF', '#2563EB', '#16A34A', '#EAB308', '#EA580C', '#DC2626'];

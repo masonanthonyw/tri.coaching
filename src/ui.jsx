@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase, q } from './supabase.js';
 
-export function Modal({ title, onClose, children }) {
+// No close on backdrop tap: a stray tap shouldn't throw away a half-built workout.
+export function Modal({ title, onClose, actions, children }) {
   const ref = useRef();
   useEffect(() => {
     const d = ref.current;
@@ -9,11 +10,11 @@ export function Modal({ title, onClose, children }) {
     return () => d.close();
   }, []);
   return (
-    <dialog ref={ref} className="modal" onCancel={e => { e.preventDefault(); onClose(); }}
-      onClick={e => e.target === ref.current && onClose()}>
+    <dialog ref={ref} className="modal" onCancel={e => { e.preventDefault(); onClose(); }}>
       <div className="modal-head">
         <h2>{title}</h2>
-        <button className="btn ghost sm" onClick={onClose}>Close</button>
+        {actions}
+        <button className="btn sm ghost" onClick={onClose}>Close</button>
       </div>
       <div className="modal-body">{children}</div>
     </dialog>
@@ -42,7 +43,6 @@ export function Comments({ me, athleteId, workoutId, activityId }) {
   }
   return (
     <div className="comments">
-      <p className="eyebrow">Comments</p>
       {list.map(c => (
         <div key={c.id} className="comment">
           <b>{c.author_id === me.id ? 'You' : c.author?.full_name}</b>

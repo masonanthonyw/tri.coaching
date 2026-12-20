@@ -3,7 +3,7 @@
 // shortcut: accounts are per device (a coach can't see an athlete on another iPad); fill in config.js to switch to Supabase for that.
 
 const DB_NAME = 'tri-coach', KEY = 'state';
-const empty = () => ({ users: [], session: null, profiles: [], coach_athletes: [], invites: [], activities: [], workouts: [], comments: [] });
+const empty = () => ({ users: [], session: null, profiles: [], coach_athletes: [], invites: [], activities: [], workouts: [], comments: [], library: [] });
 let state = null;
 const listeners = new Set();
 
@@ -47,8 +47,9 @@ const fail = message => ({ data: null, error: { message } });
 const canSee = athleteId => athleteId === me() || state.coach_athletes.some(l => l.coach_id === me() && l.athlete_id === athleteId);
 
 const DEFAULTS = {
-  activities: () => ({ source: 'file', laps: [], samples: [], title: '' }),
-  workouts: () => ({ steps: [], title: '', description: '', activity_id: null }),
+  activities: () => ({ source: 'file', laps: [], samples: [], peaks: {}, title: '' }),
+  workouts: () => ({ steps: [], exercises: [], log: {}, title: '', description: '', activity_id: null }),
+  library: () => ({ owner_id: me() }),
   comments: () => ({ author_id: me() }),
   invites: () => ({ used_by: null }),
 };
@@ -57,6 +58,7 @@ const VISIBLE = {
   profiles: r => canSee(r.id) || state.coach_athletes.some(l => l.athlete_id === me() && l.coach_id === r.id),
   coach_athletes: r => r.coach_id === me() || r.athlete_id === me(),
   invites: r => r.coach_id === me(),
+  library: r => r.owner_id === me(),
   activities: r => canSee(r.athlete_id), workouts: r => canSee(r.athlete_id), comments: r => canSee(r.athlete_id),
 };
 const join = (table, r) => table === 'comments' ? { ...r, author: state.profiles.find(p => p.id === r.author_id) }
@@ -69,6 +71,7 @@ class Query {
   eq(k, v) { this.filters.push(r => r[k] === v); return this; }
   is(k, v) { this.filters.push(r => (r[k] ?? null) === v); return this; }
   gt(k, v) { this.filters.push(r => r[k] > v); return this; }
+  lt(k, v) { this.filters.push(r => r[k] < v); return this; }
   gte(k, v) { this.filters.push(r => r[k] >= v); return this; }
   lte(k, v) { this.filters.push(r => r[k] <= v); return this; }
   insert(rows) { this.op = 'insert'; this.rows = [].concat(rows); return this; }

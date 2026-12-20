@@ -3,6 +3,7 @@ import { supabase, isLocal, q } from './supabase.js';
 import Calendar from './Calendar.jsx';
 import Dashboard from './Dashboard.jsx';
 import Athletes from './Athletes.jsx';
+import Library from './Library.jsx';
 import Settings from './Settings.jsx';
 
 export default function App() {
@@ -14,12 +15,10 @@ export default function App() {
   }, []);
   if (session === undefined) return <div className="center muted">Loading…</div>;
   if (!session) return <Auth />;
-  return <Shell userId={session.user.id} />;
+  return <Shell key={session.user.id} userId={session.user.id} />;
 }
 
-const Brand = () => (
-  <div className="brand"><span className="mark">MWA</span><span>Tri Coach</span></div>
-);
+const Brand = () => <div className="brand"><span className="mark">MWA</span><span>Tri Coach</span></div>;
 
 function Auth() {
   const [mode, setMode] = useState('in');
@@ -52,41 +51,43 @@ function Auth() {
   return (
     <div className="auth">
       <Brand />
-      <form className="card" onSubmit={submit}>
+      <form className="panel" onSubmit={submit}>
         <p className="eyebrow">{mode === 'up' ? 'Create account' : mode === 'in' ? 'Sign in' : 'Reset password'}</p>
-        <h1>Train smarter.</h1>
+        <h1>Train smarter. Race harder.</h1>
         {mode === 'up' && <>
           <label>Name<input value={f.full_name} onChange={set('full_name')} autoComplete="name" required /></label>
-          <fieldset className="seg">
-            <legend>I am a</legend>
-            {['athlete', 'coach'].map(r => (
-              <label key={r} className={f.role === r ? 'on' : ''}>
-                <input type="radio" name="role" value={r} checked={f.role === r} onChange={set('role')} />{r}
-              </label>
-            ))}
-          </fieldset>
+          <div className="row between">
+            <span className="small muted">I am a</span>
+            <div className="seg" role="radiogroup" aria-label="Account type">
+              {['athlete', 'coach'].map(r => (
+                <label key={r} className={f.role === r ? 'on' : ''}>
+                  <input type="radio" name="role" value={r} checked={f.role === r} onChange={set('role')} />{r[0].toUpperCase() + r.slice(1)}
+                </label>
+              ))}
+            </div>
+          </div>
         </>}
         <label>Email<input type="email" value={f.email} onChange={set('email')} autoComplete="email" required /></label>
         {mode !== 'reset' && <label>Password<input type="password" value={f.password} onChange={set('password')} minLength={8}
           autoComplete={mode === 'up' ? 'new-password' : 'current-password'} required /></label>}
         {msg && <p className={msg.ok ? 'ok' : 'err'} role="status">{msg.text}</p>}
         <button className="btn red" disabled={busy}>{busy ? 'Please wait…' : mode === 'up' ? 'Create account' : mode === 'in' ? 'Sign in' : 'Send reset email'}</button>
-        <div className="row gap">
+        <div className="row between">
           {mode !== 'in' && <button type="button" className="link" onClick={() => setMode('in')}>Have an account? Sign in</button>}
-          {mode !== 'up' && <button type="button" className="link" onClick={() => setMode('up')}>New here? Create an account</button>}
+          {mode !== 'up' && <button type="button" className="link" onClick={() => setMode('up')}>Create an account</button>}
           {mode === 'in' && !isLocal && <button type="button" className="link" onClick={() => setMode('reset')}>Forgot password</button>}
         </div>
-        {isLocal && <p className="muted">Accounts and workouts are saved on this device only.</p>}
+        {isLocal && <p className="small muted">Accounts and workouts are saved on this device only.</p>}
       </form>
     </div>
   );
 }
 
-const TABS = [['calendar', 'Calendar'], ['dashboard', 'Fitness'], ['athletes', 'Athletes'], ['settings', 'Settings']];
+const TABS = [['calendar', 'Calendar'], ['dashboard', 'Fitness'], ['library', 'Library'], ['athletes', 'Athletes'], ['settings', 'Settings']];
 
 function Shell({ userId }) {
   const [me, setMe] = useState(null);
-  const [people, setPeople] = useState([]); // athletes a coach can see (including self)
+  const [people, setPeople] = useState([]); // athletes a coach can see, including self
   const [athleteId, setAthleteId] = useState(userId);
   const [tab, setTab] = useState(location.hash.slice(1) || 'calendar');
   const [err, setErr] = useState(null);
@@ -121,7 +122,7 @@ function Shell({ userId }) {
         <Brand />
         <nav>
           {tabs.map(([k, label]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}>{label}</button>
           ))}
         </nav>
         {isCoach && people.length > 1 && (
@@ -136,6 +137,7 @@ function Shell({ userId }) {
       <main>
         {tab === 'calendar' && <Calendar me={me} athlete={athlete} />}
         {tab === 'dashboard' && <Dashboard athlete={athlete} />}
+        {tab === 'library' && <Library me={me} athlete={athlete} />}
         {tab === 'athletes' && isCoach && <Athletes me={me} people={people} reload={load}
           open={id => { setAthleteId(id); setTab('calendar'); }} />}
         {tab === 'settings' && <Settings me={me} athlete={athlete} reload={load} />}

@@ -1,6 +1,6 @@
 // Turns .fit / .gpx / .tcx files into activity rows. A multisport FIT (triathlon) gives one row per leg.
 import { Decoder, Stream } from '@garmin/fitsdk';
-import { normalizedPower } from './metrics.js';
+import { normalizedPower, peaks, decoupling } from './metrics.js';
 
 const SPORTS = { cycling: 'bike', biking: 'bike', running: 'run', swimming: 'swim', training: 'strength', fitness_equipment: 'strength' };
 export const toSport = s => SPORTS[String(s || '').toLowerCase()] || (/run/i.test(s) ? 'run' : /bik|cycl|ride/i.test(s) ? 'bike' : /swim/i.test(s) ? 'swim' : 'other');
@@ -9,12 +9,12 @@ const avg = xs => { const v = xs.filter(x => x != null && x > 0); return v.lengt
 const max = xs => { const v = xs.filter(x => x != null); return v.length ? Math.max(...v) : null; };
 const round = x => (x == null || Number.isNaN(x) ? null : Math.round(x));
 
-// Fill 1 Hz power so NP is right even with smart-recording gaps.
-function powerAt1Hz(pts) {
+// Fill a 1 Hz series so NP and peaks are right even with smart-recording gaps (pauses over 30 s are dropped).
+function at1Hz(pts, key) {
   const out = [];
   for (let i = 0; i < pts.length; i++) {
     const gap = i ? Math.min(pts[i].t - pts[i - 1].t, 30) : 1;
-    for (let k = 0; k < Math.max(1, gap); k++) out.push(pts[i].power ?? 0);
+    for (let k = 0; k < Math.max(1, gap); k++) out.push(pts[i][key] ?? 0);
   }
   return out;
 }
@@ -28,6 +28,11 @@ export function summarize(sport, start, pts, extra = {}) {
     if (pts[i].alt != null && pts[i - 1].alt != null && d > 0) gain += d;
   }
   const hasPower = pts.some(p => p.power > 0);
+  const hasHr = pts.some(p => p.hr > 0);
+  const hasSpeed = pts.some(p => p.speed > 0);
+  const power1 = hasPower ? at1Hz(pts, 'power') : [];
+  const hr1 = hasHr ? at1Hz(pts, 'hr') : [];
+  const speed1 = hasSpeed ? at1Hz(pts, 'speed') : [];
   const duration = extra.duration_s ?? last.t ?? 0;
   const distance = extra.distance_m ?? last.dist ?? null;
   const step = Math.max(1, Math.ceil(pts.length / 600)); // ~600 chart points
@@ -43,11 +48,14 @@ export function summarize(sport, start, pts, extra = {}) {
     max_hr: round(extra.max_hr ?? max(pts.map(p => p.hr))),
     avg_power: hasPower ? round(extra.avg_power ?? avg(pts.map(p => p.power))) : null,
     max_power: hasPower ? round(extra.max_power ?? max(pts.map(p => p.power))) : null,
-    np: hasPower ? (extra.np ?? normalizedPower(powerAt1Hz(pts))) : null,
+    np: hasPower ? (extra.np ?? normalizedPower(power1)) : null,
+    work_kj: hasPower ? Math.round(power1.reduce((s, v) => s + v, 0) / 1000) : null,
+    decoupling: hasHr && (hasPower || hasSpeed) ? decoupling(hasPower ? power1 : speed1, hr1) : null,
+    peaks: { power: hasPower ? peaks(power1) : {}, hr: hasHr ? peaks(hr1) : {}, speed: hasSpeed ? peaks(speed1) : {} },
     avg_cadence: round(extra.avg_cadence ?? avg(pts.map(p => p.cad))),
     avg_speed: extra.avg_speed ?? (distance && duration ? distance / duration : null),
     laps: extra.laps || [],
-    samples: pts.filter((_, i) => i % step === 0).map(p => [p.t, p.hr ?? null, p.power ?? null, p.speed ?? null, p.alt != null ? Math.round(p.alt) : null]),
+    samples: pts.filter((_, i) => i % step === 0).map(p => [p.t, p.hr ?? null, p.power ?? null, p.speed ?? null, p.alt != null ? Math.round(p.alt) : null, p.cad ?? null]),
   };
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizedPower, trainingLoad, pmc, plannedTss, compliance, fmtDuration, MILE } from './metrics.js';
+import { normalizedPower, trainingLoad, pmc, plannedTss, compliance, fmtDuration, MILE, peaks, decoupling, timeInZones } from './metrics.js';
 
 test('steady power: NP equals average', () => {
   assert.equal(normalizedPower(Array(600).fill(200)), 200);
@@ -48,6 +48,30 @@ test('compliance colours', () => {
   assert.equal(compliance(w, { duration_s: 3600 }, '2026-01-02'), 'good');
   assert.equal(compliance(w, { duration_s: 2400 }, '2026-01-02'), 'partial');
   assert.equal(compliance(w, { duration_s: 600 }, '2026-01-02'), 'off');
+});
+
+test('peaks find the best window', () => {
+  const p = [...Array(100).fill(100), ...Array(60).fill(400), ...Array(100).fill(100)];
+  const pk = peaks(p, [5, 60, 120]);
+  assert.equal(pk[5], 400);
+  assert.equal(pk[60], 400);
+  assert.equal(pk[120], 250);
+});
+
+test('decoupling: steady output with rising HR is positive', () => {
+  const out = Array(2400).fill(200);
+  const hr = [...Array(1200).fill(140), ...Array(1200).fill(147)];
+  assert.equal(decoupling(out, hr), 4.8);
+  assert.equal(decoupling(out.slice(0, 600), hr.slice(0, 600)), null);
+});
+
+test('time in zones', () => {
+  const s = [[0, 100], [10, 100], [20, 200], [30, 300]];
+  assert.deepEqual(timeInZones(s, 1, 200, [['a', 0, 55], ['b', 56, 105], ['c', 106, 999]]), [10, 10, 10]);
+});
+
+test('RPE-only sessions still get load', () => {
+  assert.equal(trainingLoad({ sport: 'strength', duration_s: 3600, rpe: 10 }, {}).tss_method, 'rpe');
 });
 
 test('duration format', () => {

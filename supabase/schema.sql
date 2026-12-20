@@ -33,7 +33,7 @@ create table public.activities (
   athlete_id uuid not null references public.profiles on delete cascade,
   date date not null,
   start_time timestamptz,
-  sport text not null check (sport in ('swim','bike','run','strength','other')),
+  sport text not null check (sport in ('swim','bike','run','strength','mobility','other')),
   title text not null default '',
   duration_s int,             -- timer time
   distance_m real,
@@ -43,7 +43,9 @@ create table public.activities (
   avg_cadence int,
   avg_speed real,             -- m/s
   tss real, intensity real,
-  tss_method text,            -- power | pace | swim | hr
+  tss_method text,            -- power | pace | swim | hr | rpe
+  work_kj int, decoupling real,
+  peaks jsonb not null default '{}',      -- best averages by window: { power: {5: w, ...}, hr: {...}, speed: {...} }
   source text not null default 'file',
   laps jsonb not null default '[]',
   samples jsonb not null default '[]',    -- downsampled stream for charts
@@ -57,17 +59,29 @@ create table public.workouts (
   athlete_id uuid not null references public.profiles on delete cascade,
   created_by uuid references public.profiles on delete set null,
   date date not null,
-  sport text not null check (sport in ('swim','bike','run','brick','strength','other')),
+  sport text not null check (sport in ('swim','bike','run','brick','strength','mobility','other')),
   title text not null default '',
   description text not null default '',
   planned_duration_min int,
   planned_distance_m real,
   planned_tss real,
-  steps jsonb not null default '[]',
+  steps jsonb not null default '[]',     -- structured intervals and repeat blocks
+  exercises jsonb not null default '[]', -- strength: lifts with sets, reps, weight, rest, tempo
+  log jsonb not null default '{}',       -- athlete's set-by-set results
+  session_rpe int,
   activity_id uuid references public.activities on delete set null,
   created_at timestamptz not null default now()
 );
 create index on public.workouts (athlete_id, date);
+
+create table public.library (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles on delete cascade default auth.uid(),
+  title text not null,
+  sport text not null,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
 
 create table public.comments (
   id uuid primary key default gen_random_uuid(),
@@ -117,6 +131,7 @@ alter table public.invites enable row level security;
 alter table public.activities enable row level security;
 alter table public.workouts enable row level security;
 alter table public.comments enable row level security;
+alter table public.library enable row level security;
 
 create policy "see self, my athletes, my coaches" on public.profiles for select using (
   public.can_see(id) or exists (
@@ -144,6 +159,7 @@ create policy "activities" on public.activities for all
   using (public.can_see(athlete_id)) with check (public.can_see(athlete_id));
 create policy "workouts" on public.workouts for all
   using (public.can_see(athlete_id)) with check (public.can_see(athlete_id));
+create policy "own library" on public.library for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
 create policy "read comments" on public.comments for select using (public.can_see(athlete_id));
 create policy "write own comments" on public.comments for insert
   with check (author_id = auth.uid() and public.can_see(athlete_id));

@@ -32,7 +32,7 @@ export default function Athletes({ me, people, reload, open }) {
       <div className="toolbar"><h1>Athletes</h1><button className="btn red sm" onClick={create}>New invite code</button></div>
       {err && <p className="err">{err}</p>}
       {invites.length > 0 && (
-        <div className="card">
+        <div className="panel">
           <p className="eyebrow">Open invite codes</p>
           <p className="muted">Send a code to an athlete. They create an account, open Settings and enter it under "Join a coach". Each code works once.</p>
           {invites.map(i => (

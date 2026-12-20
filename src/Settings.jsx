@@ -46,7 +46,7 @@ export default function Settings({ me, athlete, reload }) {
         {self && <button className="btn ghost sm" onClick={() => supabase.auth.signOut()}>Sign out</button>}</div>
       {msg && <p className={msg.ok ? 'ok' : 'err'} role="status">{msg.text}</p>}
 
-      <form className="card stack" onSubmit={save} key={athlete.id}>
+      <form className="panel stack" onSubmit={save} key={athlete.id}>
         <p className="eyebrow">Profile and thresholds</p>
         <label>Name<input name="full_name" defaultValue={athlete.full_name} required /></label>
         <div className="grid3">
@@ -66,7 +66,7 @@ export default function Settings({ me, athlete, reload }) {
       </div>
 
       {self && me.role === 'athlete' && (
-        <div className="card stack">
+        <div className="panel stack">
           <p className="eyebrow">Join a coach</p>
           <form className="row gap" onSubmit={join}>
             <input name="code" aria-label="Invite code" placeholder="Invite code" required />
@@ -82,7 +82,7 @@ export default function Settings({ me, athlete, reload }) {
       {self && isLocal && <Backup setMsg={setMsg} />}
 
       {self && (
-        <div className="card stack">
+        <div className="panel stack">
           <p className="eyebrow">Getting your workouts in</p>
           <p>Upload .FIT, .GPX or .TCX files from the Calendar. On Garmin Connect, open an activity, tap the gear menu, then Export Original. Wahoo, Zwift and Strava can all export files too. Automatic Garmin sync is coming.</p>
         </div>
@@ -106,7 +106,7 @@ function Backup({ setMsg }) {
     catch (err) { setMsg({ ok: false, text: err.message }); }
   }
   return (
-    <div className="card stack">
+    <div className="panel stack">
       <p className="eyebrow">Backup</p>
       <p>Your accounts and workouts are saved on this device only. Download a backup now and then, and restore it on a new device.</p>
       <div className="row gap">
@@ -119,7 +119,7 @@ function Backup({ setMsg }) {
 
 function Zones({ title, zones, base, unit }) {
   return (
-    <div className="card">
+    <div className="panel">
       <p className="eyebrow">{title}</p>
       <table><tbody>{zones.map(([n, lo, hi]) => (
         <tr key={n}><td>{n}</td><td>{Math.round(base * lo / 100)}–{Math.round(base * hi / 100)} {unit}</td></tr>

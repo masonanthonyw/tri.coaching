@@ -1,16 +1,16 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase, q } from './supabase.js';
-import { parseFile } from './parse.js';
-import { trainingLoad, compliance, fmtDuration, fmtDistance } from './metrics.js';
+import { trainingLoad, compliance, fmtDuration, fmtDistance, fmtSpeedFor, pmc } from './metrics.js';
 import * as D from './dates.js';
 import WorkoutModal from './WorkoutModal.jsx';
 import ActivityModal from './ActivityModal.jsx';
 
-export const SPORTS = ['swim', 'bike', 'run', 'brick', 'strength', 'other'];
-const WEEKS = 4;
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const LIST = 'id, athlete_id, date, sport, title, duration_s, distance_m, tss, intensity, avg_hr, avg_power, np, avg_speed, source, rpe';
 
 // Upload files, compute load with the athlete's thresholds, skip duplicates, and attach each to that day's plan.
 export async function uploadFiles(files, athlete) {
+  const { parseFile } = await import('./parse.js'); // the FIT decoder is large, so load it only when uploading
   const results = [];
   for (const file of files) {
     try {
@@ -33,22 +33,25 @@ export async function uploadFiles(files, athlete) {
 }
 
 export default function Calendar({ me, athlete }) {
+  const [weeks, setWeeks] = useState(() => +localStorage.getItem('cal-weeks') || 4);
   const [start, setStart] = useState(D.addDays(D.monday(D.today()), -7));
-  const [data, setData] = useState({ workouts: [], activities: [] });
+  const [data, setData] = useState({ workouts: [], activities: [], history: [] });
   const [open, setOpen] = useState(null); // { kind: 'workout' | 'activity', item }
   const [status, setStatus] = useState(null);
   const fileRef = useRef();
-  const end = D.addDays(start, WEEKS * 7 - 1);
+  const end = D.addDays(start, weeks * 7 - 1);
+  const histFrom = D.addDays(start, -120); // fitness needs history before the visible weeks
 
   const load = useCallback(async () => {
-    const [workouts, activities] = await Promise.all([
+    const [workouts, activities, history] = await Promise.all([
       q(supabase.from('workouts').select('*').eq('athlete_id', athlete.id).gte('date', start).lte('date', end)),
-      q(supabase.from('activities').select('id, athlete_id, date, sport, title, duration_s, distance_m, tss, avg_hr, avg_power, np, avg_speed')
-        .eq('athlete_id', athlete.id).gte('date', start).lte('date', end)),
+      q(supabase.from('activities').select(LIST).eq('athlete_id', athlete.id).gte('date', start).lte('date', end)),
+      q(supabase.from('activities').select('date, tss').eq('athlete_id', athlete.id).gte('date', histFrom).lt('date', start)),
     ]);
-    setData({ workouts, activities });
-  }, [athlete.id, start, end]);
+    setData({ workouts, activities, history });
+  }, [athlete.id, start, end, histFrom]);
   useEffect(() => { load().catch(e => setStatus([e.message])); }, [load]);
+  useEffect(() => localStorage.setItem('cal-weeks', weeks), [weeks]);
 
   async function onFiles(e) {
     const files = [...e.target.files];
@@ -62,59 +65,77 @@ export default function Calendar({ me, athlete }) {
   const t = D.today();
   const linked = new Set(data.workouts.map(w => w.activity_id).filter(Boolean));
   const actById = Object.fromEntries(data.activities.map(a => [a.id, a]));
+  // Fitness through the visible range: completed TSS up to today, planned TSS after.
+  const daily = {};
+  for (const a of [...data.history, ...data.activities]) daily[a.date] = (daily[a.date] || 0) + (a.tss || 0);
+  for (const w of data.workouts) if (w.date > t) daily[w.date] = (daily[w.date] || 0) + (w.planned_tss || 0);
+  const fit = Object.fromEntries(pmc(daily, histFrom, end).map(r => [r.date, r]));
+  const now = fit[t];
 
   return (
     <section>
       <div className="toolbar">
-        <h1>{athlete.id === me.id ? 'My calendar' : athlete.full_name}</h1>
+        <div>
+          <h1>{athlete.id === me.id ? 'My calendar' : athlete.full_name}</h1>
+          <p className="sub">{D.label(start, { month: 'short', day: 'numeric' })} – {D.label(end, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+        </div>
+        {now && (
+          <div className="kpis">
+            <div className="kpi"><span>Fitness</span><b>{Math.round(now.ctl)}</b></div>
+            <div className="kpi"><span>Fatigue</span><b>{Math.round(now.atl)}</b></div>
+            <div className="kpi"><span>Form</span><b>{Math.round(now.tsb)}</b></div>
+          </div>
+        )}
         <div className="row gap">
-          <button className="btn ghost sm" onClick={() => setStart(D.addDays(start, -7))} aria-label="Previous week">‹ Prev</button>
-          <button className="btn ghost sm" onClick={() => setStart(D.addDays(D.monday(t), -7))}>Today</button>
-          <button className="btn ghost sm" onClick={() => setStart(D.addDays(start, 7))} aria-label="Next week">Next ›</button>
-          <button className="btn red sm" onClick={() => fileRef.current.click()}>Upload files</button>
+          <div className="seg" aria-label="Weeks shown">
+            {[1, 2, 4, 6].map(n => <button key={n} className={weeks === n ? 'on' : ''} onClick={() => setWeeks(n)}>{n}w</button>)}
+          </div>
+          <div className="seg">
+            <button onClick={() => setStart(D.addDays(start, -7))} aria-label="Previous week">‹</button>
+            <button onClick={() => setStart(D.addDays(D.monday(t), weeks > 2 ? -7 : 0))}>Today</button>
+            <button onClick={() => setStart(D.addDays(start, 7))} aria-label="Next week">›</button>
+          </div>
+          <button className="btn red" onClick={() => fileRef.current.click()}>Upload files</button>
           <input ref={fileRef} type="file" multiple accept=".fit,.gpx,.tcx" hidden onChange={onFiles} />
         </div>
       </div>
       {status && <div className="notice" role="status">{status.map((s, i) => <div key={i}>{s}</div>)}
-        <button className="link" onClick={() => setStatus(null)}>Dismiss</button></div>}
+        <div><button className="link" onClick={() => setStatus(null)}>Dismiss</button></div></div>}
 
       <div className="cal">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Week'].map(d => <div key={d} className="cal-head">{d}</div>)}
-        {Array.from({ length: WEEKS }, (_, w) => {
+        {Array.from({ length: weeks }, (_, w) => {
           const days = Array.from({ length: 7 }, (_, i) => D.addDays(start, w * 7 + i));
-          const weekActs = data.activities.filter(a => a.date >= days[0] && a.date <= days[6]);
-          const weekPlan = data.workouts.filter(x => x.date >= days[0] && x.date <= days[6]);
+          const inWeek = x => x.date >= days[0] && x.date <= days[6];
           return [
             ...days.map(day => (
-              <div key={day} className={`day${day === t ? ' today' : ''}`}>
+              <div key={day} className={`day${day === t ? ' today' : ''}${day < t ? ' past' : ''}`}>
                 <div className="day-top">
-                  <span>{D.label(day)}</span>
-                  <button className="add" aria-label={`Add workout on ${D.label(day)}`}
-                    onClick={() => setOpen({ kind: 'workout', item: { athlete_id: athlete.id, date: day, sport: 'run', steps: [] } })}>+</button>
+                  <span className="day-num"><span className="wd">{D.label(day, { weekday: 'short' })} </span>{D.label(day, day.endsWith('-01') || (w === 0 && day === days[0]) ? { month: 'short', day: 'numeric' } : { day: 'numeric' })}</span>
+                  <button className="icon-btn add" aria-label={`Add workout on ${D.label(day)}`}
+                    onClick={() => setOpen({ kind: 'workout', item: { athlete_id: athlete.id, date: day, sport: 'run', steps: [], exercises: [] } })}>+</button>
                 </div>
-                {data.workouts.filter(x => x.date === day).map(x => {
-                  const act = actById[x.activity_id];
-                  return (
-                    <button key={x.id} className={`chip ${x.sport} c-${compliance(x, act, t)}`} onClick={() => setOpen({ kind: 'workout', item: x })}>
-                      <b>{x.sport}</b> {x.title}
-                      <small>{act ? `${fmtDuration(act.duration_s)}${act.tss ? ` · ${Math.round(act.tss)} TSS` : ''}`
-                        : [x.planned_duration_min && `${x.planned_duration_min} min`, x.planned_tss && `${x.planned_tss} TSS`].filter(Boolean).join(' · ')}</small>
-                    </button>
-                  );
-                })}
+                {data.workouts.filter(x => x.date === day).map(x => (
+                  <PlannedChip key={x.id} w={x} act={actById[x.activity_id]} today={t} onClick={() => setOpen({ kind: 'workout', item: x })} />
+                ))}
                 {data.activities.filter(a => a.date === day && !linked.has(a.id)).map(a => (
                   <button key={a.id} className={`chip ${a.sport} c-unplanned`} onClick={() => setOpen({ kind: 'activity', item: a })}>
-                    <b>{a.sport}</b> {a.title}
-                    <small>{fmtDuration(a.duration_s)} · {fmtDistance(a.sport, a.distance_m)}{a.tss ? ` · ${Math.round(a.tss)} TSS` : ''}</small>
+                    <span className="top"><i className="dot" />{cap(a.sport)}<i className="status" /></span>
+                    <span className="title">{a.title}</span>
+                    <ActualLine a={a} />
                   </button>
                 ))}
               </div>
             )),
-            <WeekSummary key={`w${w}`} acts={weekActs} plan={weekPlan} />,
+            <WeekSummary key={`w${w}`} acts={data.activities.filter(inWeek)} plan={data.workouts.filter(inWeek)} fit={fit[days[6]]} />,
           ];
         })}
       </div>
-      <Legend />
+      <div className="legend">
+        <span><i style={{ '--k': 'var(--good)' }} />On plan</span><span><i style={{ '--k': 'var(--partial)' }} />Partly</span>
+        <span><i style={{ '--k': 'var(--bad)' }} />Missed or way off</span><span><i style={{ '--k': 'var(--line-2)' }} />Planned</span>
+        <span><i style={{ '--k': 'var(--ink)' }} />Unplanned</span>
+      </div>
 
       {open?.kind === 'workout' && <WorkoutModal me={me} athlete={athlete} workout={open.item}
         onClose={() => setOpen(null)} onSaved={load}
@@ -125,26 +146,50 @@ export default function Calendar({ me, athlete }) {
   );
 }
 
-function WeekSummary({ acts, plan }) {
-  const by = s => acts.filter(a => a.sport === s);
-  const secs = xs => xs.reduce((t, a) => t + (a.duration_s || 0), 0);
-  const tss = Math.round(acts.reduce((t, a) => t + (a.tss || 0), 0));
-  const plannedTss = Math.round(plan.reduce((t, w) => t + (w.planned_tss || 0), 0));
-  const plannedMin = plan.reduce((t, w) => t + (w.planned_duration_min || 0), 0);
+function ActualLine({ a }) {
+  const bits = [fmtDuration(a.duration_s), a.distance_m && fmtDistance(a.sport, a.distance_m), a.tss != null && `${Math.round(a.tss)} TSS`];
+  const extra = [a.np ? `${a.np}W NP` : a.avg_power ? `${a.avg_power}W` : a.sport !== 'bike' && fmtSpeedFor(a.sport, a.avg_speed), a.avg_hr && `${a.avg_hr} bpm`, a.rpe && `RPE ${a.rpe}`];
+  return <>
+    <span className="m"><b>{bits.filter(Boolean).join(' · ')}</b></span>
+    {extra.some(Boolean) && <span className="m">{extra.filter(Boolean).join(' · ')}</span>}
+  </>;
+}
+
+function PlannedChip({ w, act, today, onClick }) {
+  const lifts = w.exercises?.length;
+  const sets = lifts ? w.exercises.reduce((n, x) => n + (parseInt(x.sets, 10) || 0), 0) : 0;
+  const plan = [w.planned_duration_min && fmtDuration(w.planned_duration_min * 60), w.planned_distance_m && fmtDistance(w.sport === 'brick' ? 'bike' : w.sport, w.planned_distance_m),
+    w.planned_tss && `${w.planned_tss} TSS`, lifts && `${lifts} lifts · ${sets} sets`].filter(Boolean).join(' · ');
   return (
-    <div className="day week">
-      <div className="stat"><span>Time</span><b>{fmtDuration(secs(acts)) || '0:00'}</b>{plannedMin > 0 && <small>of {fmtDuration(plannedMin * 60)}</small>}</div>
-      <div className="stat"><span>TSS</span><b>{tss}</b>{plannedTss > 0 && <small>of {plannedTss}</small>}</div>
-      {['swim', 'bike', 'run'].map(s => by(s).length > 0 && (
-        <div key={s} className={`stat ${s}`}><span>{s}</span><b>{fmtDistance(s, by(s).reduce((t, a) => t + (a.distance_m || 0), 0))}</b></div>
-      ))}
-    </div>
+    <button className={`chip ${w.sport} c-${compliance(w, act, today)}`} onClick={onClick}>
+      <span className="top"><i className="dot" />{cap(w.sport)}<i className="status" /></span>
+      <span className="title">{w.title}</span>
+      {act ? <ActualLine a={act} /> : plan && <span className="m">Plan: {plan}</span>}
+      {act && plan && <span className="m faint">Plan: {plan}</span>}
+    </button>
   );
 }
 
-const Legend = () => (
-  <div className="legend">
-    <span className="c-good">On plan</span><span className="c-partial">Partly</span><span className="c-off">Way off</span>
-    <span className="c-missed">Missed</span><span className="c-planned">Planned</span><span className="c-unplanned">Unplanned</span>
-  </div>
-);
+function WeekSummary({ acts, plan, fit }) {
+  const secs = xs => xs.reduce((t, a) => t + (a.duration_s || 0), 0);
+  const tss = Math.round(acts.reduce((t, a) => t + (a.tss || 0), 0));
+  const plannedTss = Math.round(plan.reduce((t, w) => t + (+w.planned_tss || 0), 0));
+  const plannedSec = plan.reduce((t, w) => t + (+w.planned_duration_min || 0) * 60, 0);
+  const done = plan.filter(w => w.activity_id).length;
+  const pct = plannedSec ? Math.min(100, Math.round((secs(acts) / plannedSec) * 100)) : 0;
+  return (
+    <div className="day week">
+      <div className="wk-row"><span>Time</span><b>{fmtDuration(secs(acts)) || '0:00'}{plannedSec > 0 && <span> / {fmtDuration(plannedSec)}</span>}</b></div>
+      {plannedSec > 0 && <div className="bar" aria-label={`${pct}% of planned time`}><i style={{ width: `${pct}%` }} /></div>}
+      <div className="wk-row"><span>TSS</span><b>{tss}{plannedTss > 0 && <span> / {plannedTss}</span>}</b></div>
+      {plan.length > 0 && <div className="wk-row"><span>Workouts done</span><b>{done} / {plan.length}</b></div>}
+      {['swim', 'bike', 'run', 'strength'].map(s => {
+        const xs = acts.filter(a => a.sport === s);
+        if (!xs.length) return null;
+        return <div key={s} className={`wk-row ${s}`}><span className="wk-sport">{cap(s)}</span>
+          <b>{s === 'strength' ? `${xs.length}x` : fmtDistance(s, xs.reduce((t, a) => t + (a.distance_m || 0), 0))} · {fmtDuration(secs(xs))}</b></div>;
+      })}
+      {fit && <div className="wk-row" style={{ marginTop: 'auto' }}><span>CTL / ATL / TSB</span><b>{Math.round(fit.ctl)} / {Math.round(fit.atl)} / {Math.round(fit.tsb)}</b></div>}
+    </div>
+  );
+}
