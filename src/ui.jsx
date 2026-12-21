@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { db, q } from './db.js';
+import { Icon } from './icons.jsx';
 
 // No close on backdrop tap: a stray tap shouldn't throw away a half-built workout.
-export function Modal({ title, onClose, actions, children }) {
+// header replaces the plain title; footer gets a bar pinned to the bottom; size is 'sm', or 'xl' for the workout editor.
+export function Modal({ title, header, onClose, actions, footer, size, children }) {
   const ref = useRef();
   useEffect(() => {
     const d = ref.current;
@@ -10,13 +12,14 @@ export function Modal({ title, onClose, actions, children }) {
     return () => d.close();
   }, []);
   return (
-    <dialog ref={ref} className="modal" onCancel={e => { e.preventDefault(); onClose(); }}>
+    <dialog ref={ref} className={`modal${size ? ` ${size}` : ''}`} onCancel={e => { e.preventDefault(); onClose(); }}>
       <div className="modal-head">
-        <h2>{title}</h2>
+        {header || <h2>{title}</h2>}
         {actions}
-        <button className="btn sm ghost" onClick={onClose}>Close</button>
+        <button className="icon-btn" aria-label="Close" title="Close" onClick={onClose}><Icon name="close" /></button>
       </div>
       <div className="modal-body">{children}</div>
+      {footer && <div className="modal-foot">{footer}</div>}
     </dialog>
   );
 }

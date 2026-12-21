@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { db, q } from './db.js';
+import Home from './Home.jsx';
 import Calendar from './Calendar.jsx';
 import Dashboard from './Dashboard.jsx';
 import Athletes from './Athletes.jsx';
@@ -82,13 +83,13 @@ function Auth() {
   );
 }
 
-const TABS = [['calendar', 'Calendar'], ['dashboard', 'Fitness'], ['library', 'Library'], ['athletes', 'Athletes'], ['settings', 'Settings']];
+const TABS = [['home', 'Home'], ['calendar', 'Calendar'], ['dashboard', 'Dashboard'], ['library', 'Library'], ['athletes', 'Athletes']];
 
 function Shell({ userId }) {
   const [me, setMe] = useState(null);
   const [people, setPeople] = useState([]); // athletes a coach can see, including self
   const [athleteId, setAthleteId] = useState(userId);
-  const [tab, setTab] = useState(location.hash.slice(1) || 'calendar');
+  const [tab, setTab] = useState(location.hash.slice(1) || 'home');
   const [err, setErr] = useState(null);
 
   const load = useCallback(async () => {
@@ -104,7 +105,7 @@ function Shell({ userId }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { location.hash = tab; }, [tab]);
   useEffect(() => {
-    const on = () => setTab(location.hash.slice(1) || 'calendar');
+    const on = () => setTab(location.hash.slice(1) || 'home');
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
@@ -124,6 +125,7 @@ function Shell({ userId }) {
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}>{label}</button>
           ))}
         </nav>
+        <div className="nav-right">
         {isCoach && people.length > 1 && (
           <label className="picker">
             <span className="sr">Athlete</span>
@@ -132,8 +134,13 @@ function Shell({ userId }) {
             </select>
           </label>
         )}
+          <button className={`me${tab === 'settings' ? ' on' : ''}`} onClick={() => setTab('settings')} aria-label="Settings" title="Settings">
+            <span className="avatar">{(me.full_name || '?').trim()[0]?.toUpperCase()}</span><span className="me-name">{me.full_name}</span>
+          </button>
+        </div>
       </header>
-      <main>
+      <main className={tab === 'calendar' ? 'full' : ''}>
+        {tab === 'home' && <Home me={me} athlete={athlete} goTo={setTab} />}
         {tab === 'calendar' && <Calendar me={me} athlete={athlete} />}
         {tab === 'dashboard' && <Dashboard athlete={athlete} />}
         {tab === 'library' && <Library me={me} athlete={athlete} />}

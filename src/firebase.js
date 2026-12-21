@@ -1,7 +1,8 @@
 // The app's data lives in a free Firebase Realtime Database (project tri-coach-5bc14, owned by Mason's
 // Google account), read and written over its REST API. Its rules open only /tri, to anyone: the owner
 // chose that for a personal test app with nothing private in it.
-export const DB_URL = 'https://tri-coach-5bc14-default-rtdb.firebaseio.com/tri.json';
+// VITE_DB_URL lets a local test server stand in for the real database during development.
+export const DB_URL = import.meta.env?.VITE_DB_URL || 'https://tri-coach-5bc14-default-rtdb.firebaseio.com/tri.json';
 export const CONSOLE_URL = 'https://console.firebase.google.com/project/tri-coach-5bc14/database/tri-coach-5bc14-default-rtdb/data';
 
 // Each table is stored as one JSON string, because Firebase drops empty arrays and nulls from plain JSON.

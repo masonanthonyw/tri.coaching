@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fmtDuration } from './metrics.js';
+import { Icon } from './icons.jsx';
 
 // "1:05:00" -> 3900, "4:30" -> 270, "45" -> 2700 (a bare number means minutes).
 export function parseClock(text) {
@@ -27,7 +28,25 @@ export function ClockInput({ value, onChange, label, placeholder = 'mm:ss', bare
     onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} {...rest} />;
 }
 
-export const UNITS = { m: 1, yd: 0.9144, km: 1000, mi: 1609.344 };
+// Text that opens the native date (or month) picker when tapped.
+export function DatePick({ value, onChange, label, type = 'date', children }) {
+  const ref = useRef();
+  function open() {
+    const el = ref.current;
+    try { el.showPicker(); } catch {
+      const v = prompt(`${label} (${type === 'month' ? 'YYYY-MM' : 'YYYY-MM-DD'})`, value);
+      if (v && (type === 'month' ? /^\d{4}-\d{2}$/ : /^\d{4}-\d{2}-\d{2}$/).test(v)) onChange(v);
+    }
+  }
+  return (
+    <span className="datepick">
+      <button type="button" className="datepick-btn" aria-label={label} onClick={open}>{children}<Icon name="down" size={14} /></button>
+      <input ref={ref} type={type} tabIndex={-1} aria-hidden="true" value={value} onChange={e => onChange(e.target.value)} />
+    </span>
+  );
+}
+
+export const UNITS ={ m: 1, yd: 0.9144, km: 1000, mi: 1609.344 };
 
 // Number box with a unit picker; stores meters.
 export function DistanceInput({ meters, unit = 'mi', onChange, label }) {

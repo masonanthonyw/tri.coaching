@@ -20,12 +20,10 @@ export default function StepEditor({ items, sport, athlete, onChange }) {
     onChange(next);
   };
   const dup = i => onChange([...items.slice(0, i + 1), structuredClone(items[i]), ...items.slice(i + 1)]);
-  const add = item => onChange([...items, item]);
   const defSport = sport === 'brick' ? 'bike' : undefined;
 
   return (
     <div className="builder">
-      {items.length > 0 && <WorkoutGraph items={items} sport={sport} athlete={athlete} />}
       {items.map((it, i) => it.kind === 'repeat' ? (
         <div key={i} className="repeat">
           <div className="repeat-head">
@@ -50,13 +48,32 @@ export default function StepEditor({ items, sport, athlete, onChange }) {
         <StepRow key={i} step={it} sport={stepSport(it)} brick={sport === 'brick'} athlete={athlete} onChange={v => update(i, v)}
           onDel={() => remove(i)} onDup={() => dup(i)} onUp={() => move(i, -1)} onDown={() => move(i, 1)} />
       ))}
-      <div className="row gap">
-        <button type="button" className="btn sm" onClick={() => add(newStep('warmup', defSport))}>+ Warm up</button>
-        <button type="button" className="btn sm" onClick={() => add(newStep('active', defSport))}>+ Interval</button>
-        <button type="button" className="btn sm" onClick={() => add(newStep('recovery', defSport))}>+ Recovery</button>
-        <button type="button" className="btn sm" onClick={() => add(newRepeat(defSport))}>+ Repeat block</button>
-        <button type="button" className="btn sm" onClick={() => add(newStep('cooldown', defSport))}>+ Cool down</button>
-        {sport === 'brick' && <button type="button" className="btn sm" onClick={() => add({ ...newStep('active', 'run'), name: 'Transition run' })}>+ Run off the bike</button>}
+    </div>
+  );
+}
+
+// Blocks to click onto the end of the workout, drawn as mini bar profiles like TrainingPeaks' builder.
+const BLOCKS = [
+  ['Warm up', [40, 55, 70], s => newStep('warmup', s)],
+  ['Interval', [85], s => newStep('active', s)],
+  ['Recovery', [35], s => newStep('recovery', s)],
+  ['Cool down', [70, 55, 40], s => newStep('cooldown', s)],
+  ['Repeat: 2 steps', [85, 35, 85, 35], newRepeat],
+  ['Repeat: 3 steps', [70, 95, 35, 70, 95, 35], s => ({ kind: 'repeat', reps: 3, steps: [newStep('active', s), newStep('active', s), newStep('recovery', s)] })],
+  ['Rest', [8], s => newStep('rest', s)],
+];
+export function BlockPalette({ sport, onAdd }) {
+  const s = sport === 'brick' ? 'bike' : undefined;
+  return (
+    <div className="palette">
+      <span className="small muted">Click blocks to build the workout</span>
+      <div className="palette-grid">
+        {BLOCKS.map(([name, bars, make]) => (
+          <button key={name} type="button" title={name} aria-label={`Add ${name}`} onClick={() => onAdd(make(s))}>
+            {bars.map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}
+          </button>
+        ))}
+        {sport === 'brick' && <button type="button" className="txt" onClick={() => onAdd({ ...newStep('active', 'run'), name: 'Transition run' })}>+ Run off bike</button>}
       </div>
     </div>
   );
@@ -162,17 +179,17 @@ function StepRow({ step, sport, brick, athlete, onChange, onDel, onDup, onUp, on
 }
 
 // Bar profile of the workout: width is time, height is effort, colour is zone.
-export function WorkoutGraph({ items, sport, athlete }) {
+export function WorkoutGraph({ items, sport, athlete, big }) {
   const flat = flatten(items, sport);
   const secs = flat.map(st => stepSeconds(st, athlete) || 60);
   const total = secs.reduce((a, b) => a + b, 0) || 1;
   return (
-    <div className="wgraph" role="img" aria-label="Workout profile">
+    <div className={`wgraph${big ? ' big' : ''}`} role="img" aria-label="Workout profile">
       {flat.map((st, i) => {
         const inten = intensity(st, athlete);
         const zone = inten < 0.56 ? 0 : inten < 0.76 ? 1 : inten < 0.91 ? 2 : inten < 1.06 ? 3 : inten < 1.21 ? 4 : 5;
         return <i key={i} title={`${PHASES[st.phase]} ${Math.round(inten * 100)}%`}
-          style={{ flexGrow: secs[i] / total, height: `${Math.max(8, Math.min(100, inten * 75))}%`, background: st.phase === 'rest' ? '#D4D4D8' : ZONE_COLORS[zone] }} />;
+          style={{ flexGrow: secs[i] / total, height: `${Math.max(6, Math.min(100, inten * 66.7))}%`, background: st.phase === 'rest' ? '#D4D4D8' : ZONE_COLORS[zone] }} />;
       })}
     </div>
   );

@@ -39,11 +39,11 @@ export default function Dashboard({ athlete }) {
 
   return (
     <section>
-      <div className="toolbar"><div><h1>Fitness</h1><p className="sub">{athlete.full_name}</p></div></div>
+      <div className="toolbar"><div><h1>Dashboard</h1><p className="sub">{athlete.full_name}</p></div></div>
       <div className="kpis" style={{ marginBottom: 12 }}>
-        <Kpi k="Fitness (CTL)" v={Math.round(now.ctl)} />
-        <Kpi k="Fatigue (ATL)" v={Math.round(now.atl)} />
-        <Kpi k="Form (TSB)" v={Math.round(now.tsb)} />
+        <Kpi c="ctl" k="Fitness (CTL)" v={Math.round(now.ctl)} />
+        <Kpi c="atl" k="Fatigue (ATL)" v={Math.round(now.atl)} />
+        <Kpi c="tsb" k="Form (TSB)" v={Math.round(now.tsb)} />
         <Kpi k="Ramp / week" v={weekAgo ? (now.ctl - weekAgo.ctl).toFixed(1) : '—'} />
         <Kpi k="TSS, 7 days" v={Math.round(sum(last(7), 'tss'))} />
         <Kpi k="Hours, 7 days" v={(sum(last(7), 'duration_s') / 3600).toFixed(1)} />
@@ -80,7 +80,7 @@ export default function Dashboard({ athlete }) {
   );
 }
 
-const Kpi = ({ k, v }) => <div className="kpi big"><span>{k}</span><b>{v}</b></div>;
+const Kpi = ({ k, v, c = '' }) => <div className={`kpi big ${c}`}><span>{k}</span><b>{v}</b></div>;
 
 function PmcChart({ rows, today }) {
   const W = 1000, H = 260, pl = 34, pr = 10, pt = 10, pb = 22;
@@ -96,8 +96,8 @@ function PmcChart({ rows, today }) {
     <figure className="chart" style={{ margin: 0 }}>
       <div className="panel-head"><h2>Performance management</h2>
         <div className="legend" style={{ margin: 0 }}>
-          <span><i style={{ '--k': '#0B6FC4' }} />Fitness</span><span><i style={{ '--k': '#D8132B' }} />Fatigue</span>
-          <span><i style={{ '--k': '#E9A23B' }} />Form</span><span><i style={{ '--k': '#C4C4C8' }} />Daily TSS</span>
+          <span><i style={{ '--k': '#2563EB' }} />Fitness</span><span><i style={{ '--k': '#DB2777' }} />Fatigue</span>
+          <span><i style={{ '--k': '#EA7317' }} />Form</span><span><i style={{ '--k': '#C4C4C8' }} />Daily TSS</span>
           <span className="faint">Shaded area uses planned TSS</span>
         </div>
       </div>
@@ -105,9 +105,9 @@ function PmcChart({ rows, today }) {
         {ticks.map(v => <g key={v}><line x1={pl} x2={W - pr} y1={y(v)} y2={y(v)} stroke="#EDEDEB" /><text x={pl - 6} y={y(v) + 4} textAnchor="end">{v}</text></g>)}
         {months.map(([r, i]) => <text key={r.date} x={x(i)} y={H - 6} textAnchor="middle">{D.label(r.date, { month: 'short' })}</text>)}
         {rows.map((r, i) => r.tss > 0 && <rect key={i} x={x(i) - 1.5} y={y(Math.min(r.tss, maxV))} width="3" height={Math.max(0, y(0) - y(Math.min(r.tss, maxV)))} fill="#D9D9DC" />)}
-        <path d={line('tsb')} fill="none" stroke="#E9A23B" strokeWidth="1.8" />
-        <path d={line('atl')} fill="none" stroke="#D8132B" strokeWidth="1.6" opacity=".85" />
-        <path d={line('ctl')} fill="none" stroke="#0B6FC4" strokeWidth="2.6" />
+        <path d={line('tsb')} fill="none" stroke="#EA7317" strokeWidth="1.8" />
+        <path d={line('atl')} fill="none" stroke="#DB2777" strokeWidth="1.6" opacity=".85" />
+        <path d={line('ctl')} fill="none" stroke="#2563EB" strokeWidth="2.6" />
         {ti > 0 && <>
           <rect x={x(ti)} y={pt} width={W - pr - x(ti)} height={H - pt - pb} fill="#F4F4F2" opacity=".6" />
           <line x1={x(ti)} x2={x(ti)} y1={pt} y2={H - pb} stroke="#0B0B0C" strokeDasharray="3 3" />
