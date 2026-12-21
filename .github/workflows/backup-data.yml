@@ -13,7 +13,7 @@ jobs:
           mkdir -p data
           curl -sf https://tri-coach-5bc14-default-rtdb.firebaseio.com/tri.json > raw.json
           # Each table is stored as a JSON string; unpack them into one readable object.
-          node -e "const r=JSON.parse(require('fs').readFileSync('raw.json','utf8'))||{};process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(r).map(([k,v])=>[k,JSON.parse(v)]))))" > data/db.json
+          node -e "const r=JSON.parse(require('fs').readFileSync('raw.json','utf8'))||{};process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k])=>k!=='strava').map(([k,v])=>[k,JSON.parse(v)]))))" > data/db.json
       - name: Commit if it changed
         run: |
           git config user.name 'github-actions[bot]'

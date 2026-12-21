@@ -1,0 +1,24 @@
+name: Sync Strava
+on:
+  schedule: [{ cron: '23 * * * *' }] # every hour
+  workflow_dispatch:
+    inputs:
+      backfill_days: { description: 'On the first run, how many days of history to pull', default: '30' }
+concurrency: strava-sync
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      STRAVA_CLIENT_ID: ${{ vars.STRAVA_CLIENT_ID }}
+      STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+      STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
+      TRI_USERNAME: ${{ vars.TRI_USERNAME }}
+      BACKFILL_DAYS: ${{ inputs.backfill_days }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: Pull new activities
+        if: env.STRAVA_CLIENT_SECRET != '' # does nothing until Strava is connected
+        run: node scripts/strava-sync.mjs
