@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { Suspense, lazy, useEffect, useState, useCallback } from 'react';
 import { db, q } from './db.js';
 import Home from './Home.jsx';
 import Calendar from './Calendar.jsx';
@@ -6,6 +6,11 @@ import Dashboard from './Dashboard.jsx';
 import Athletes from './Athletes.jsx';
 import Library from './Library.jsx';
 import Settings from './Settings.jsx';
+
+// The food and recipe lists are big, so Fuel loads when it's opened. A page left open through an update can ask for a file that's gone.
+const Fuel = lazy(() => import('./Fuel.jsx').catch(() => ({
+  default: () => <p className="empty">Fuel didn't load. <button className="link" onClick={() => location.reload()}>Reload the app</button></p>,
+})));
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -83,7 +88,7 @@ function Auth() {
   );
 }
 
-const TABS = [['home', 'Home'], ['calendar', 'Calendar'], ['dashboard', 'Dashboard'], ['library', 'Library'], ['athletes', 'Athletes']];
+const TABS = [['home', 'Home'], ['calendar', 'Calendar'], ['fuel', 'Fuel'], ['dashboard', 'Dashboard'], ['library', 'Library'], ['athletes', 'Athletes']];
 
 function Shell({ userId }) {
   const [me, setMe] = useState(null);
@@ -142,6 +147,7 @@ function Shell({ userId }) {
       <main className={tab === 'calendar' ? 'full' : ''}>
         {tab === 'home' && <Home me={me} athlete={athlete} goTo={setTab} />}
         {tab === 'calendar' && <Calendar me={me} athlete={athlete} />}
+        {tab === 'fuel' && <Suspense fallback={<p className="muted">Loading…</p>}><Fuel key={athlete.id} me={me} athlete={athlete} reload={load} /></Suspense>}
         {tab === 'dashboard' && <Dashboard athlete={athlete} />}
         {tab === 'library' && <Library me={me} athlete={athlete} />}
         {tab === 'athletes' && isCoach && <Athletes me={me} people={people} reload={load}

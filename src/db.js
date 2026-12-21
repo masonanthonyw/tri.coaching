@@ -2,7 +2,8 @@
 // (see firebase.js). Which account is signed in stays on each device; everything else is online.
 import { readData, writeData } from './firebase.js';
 
-const empty = () => ({ users: [], profiles: [], coach_athletes: [], invites: [], activities: [], workouts: [], comments: [], library: [] });
+const FUEL = ['fuel_days', 'fuel_tests', 'races', 'recipes']; // the Fuel tab's tables, one owner per row
+const empty = () => ({ users: [], profiles: [], coach_athletes: [], invites: [], activities: [], workouts: [], comments: [], library: [], ...Object.fromEntries(FUEL.map(t => [t, []])) });
 let state = null, sha = null, saving = Promise.resolve(), busy = 0;
 let session = JSON.parse(localStorage.getItem('session') || 'null');
 const listeners = new Set();
@@ -74,7 +75,7 @@ const VISIBLE = {
   coach_athletes: r => r.coach_id === me() || r.athlete_id === me(),
   invites: r => r.coach_id === me(),
   library: r => r.owner_id === me(),
-  activities: r => canSee(r.athlete_id), workouts: r => canSee(r.athlete_id), comments: r => canSee(r.athlete_id),
+  ...Object.fromEntries(['activities', 'workouts', 'comments', ...FUEL].map(t => [t, r => canSee(r.athlete_id)])),
 };
 const join = (table, r) => table === 'comments' ? { ...r, author: state.profiles.find(p => p.id === r.author_id) }
   : table === 'coach_athletes' ? { ...r, coach: state.profiles.find(p => p.id === r.coach_id) } : r;

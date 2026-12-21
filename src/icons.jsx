@@ -16,6 +16,12 @@ const P = {
   right: <path d="M9 5l7 7-7 7" />,
   down: <path d="M6 9l6 6 6-6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  flag: <path d="M5.5 21V4.5c4-2 8.5 2 13 0v9c-4.5 2-9-2-13 0" />,
+  heart: <path d="M12 20s-7.5-4.6-7.5-10.3A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" />,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
+  barcode: <path d="M4 6v12M7 6v12M11 6v12M14 6v12M17.5 6v12M20 6v12" />,
+  alert: <path d="M12 4l9 16H3zM12 10v4.5M12 17.3v.2" />,
+  info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 7.8v.2" /></>,
 };
 
 export function Icon({ name, size = 18 }) {

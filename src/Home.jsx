@@ -6,6 +6,7 @@ import { Icon } from './icons.jsx';
 import WorkoutModal from './WorkoutModal.jsx';
 import ActivityModal from './ActivityModal.jsx';
 import { AddMenu, PlannedChip, ActivityChip, LIST, fitnessByDay } from './Calendar.jsx';
+import { NextMeal } from './fuelui.jsx';
 
 const DAYS = 7; // today plus the next six days
 
@@ -85,6 +86,8 @@ export default function Home({ me, athlete, goTo }) {
             })}
           </div>
         </div>
+
+        <NextMeal athlete={athlete} goTo={goTo} stamp={data} />
 
         <div className="panel">
           <div className="panel-head"><h2>This week</h2><span className="small muted">since {D.label(wk, { weekday: 'short', month: 'short', day: 'numeric' })}</span></div>

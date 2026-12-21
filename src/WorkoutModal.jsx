@@ -7,6 +7,7 @@ import { ClockInput, DistanceInput, DatePick } from './fields.jsx';
 import { Icon } from './icons.jsx';
 import StepEditor, { BlockPalette, WorkoutGraph } from './StepEditor.jsx';
 import StrengthEditor, { StrengthLog } from './StrengthEditor.jsx';
+import { WorkoutFuel } from './fuelui.jsx';
 import templates from './templates.json';
 import * as D from './dates.js';
 
@@ -251,6 +252,7 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
           <div className="stack">
             <label>Description<textarea rows={4} value={w.description || ''} onChange={e => set({ description: e.target.value })}
               placeholder="Purpose of the session, fueling, how it should feel" /></label>
+            {!inLibrary && <WorkoutFuel athlete={athlete} workout={{ ...w, ...P }} activity={act} />}
             {!inLibrary && <label>Post-activity notes<textarea rows={3} value={done.notes} maxLength={2000} onChange={e => setD({ notes: e.target.value })}
               placeholder="How it felt" /></label>}
             {!isNew && !inLibrary && <div><span className="lbl">Comments</span><Comments me={me} athleteId={athlete.id} workoutId={w.id} /></div>}

@@ -8,6 +8,7 @@ import { DatePick } from './fields.jsx';
 import WorkoutModal, { SPORTS } from './WorkoutModal.jsx';
 import ActivityModal from './ActivityModal.jsx';
 import { LibraryPanel } from './Library.jsx';
+import { FuelTag, useFuelDays } from './fuelui.jsx';
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 export const LIST = 'id, athlete_id, date, sport, title, duration_s, distance_m, tss, intensity, avg_hr, avg_power, np, avg_speed, source, rpe';
@@ -145,6 +146,7 @@ export default function Calendar({ me, athlete }) {
   const { workouts = [], activities = [], fit = {} } = view?.data || {};
   const linked = new Set(workouts.map(w => w.activity_id).filter(Boolean));
   const actById = Object.fromEntries(activities.map(a => [a.id, a]));
+  const fuel = useFuelDays(athlete, view);
 
   return (
     <section className="cal-page">
@@ -186,6 +188,7 @@ export default function Calendar({ me, athlete }) {
                     onClick={e => { if (picked) place(picked, day); else if (e.target === e.currentTarget || e.target.classList.contains('day-body')) setAdding(day); }}>
                     <div className="day-head">
                       <span className="wd">{D.label(day, { weekday: 'short' })} </span>{day === t ? 'Today ' : ''}{D.label(day, day.endsWith('-01') ? { month: 'short', day: 'numeric', ...(day.endsWith('01-01') && { year: 'numeric' }) } : { day: 'numeric' })}
+                      <FuelTag d={fuel[day]} />
                     </div>
                     <div className="day-body">
                       {workouts.filter(x => x.date === day).map(x => (

@@ -1,0 +1,190 @@
+/* The Fuel tab. Loads with it. Pieces that also show on other screens are at the end of styles.css. */
+.fuel { --ate: #2563EB; }
+.fuel .panel + .panel { margin-top: 0; }
+.fuel .stack > *, .race-grid > *, .setup > * { min-width: 0; } /* a wide table scrolls in its own box instead of stretching the page on a phone */
+.fuel-tabs { margin-bottom: 14px; }
+.fuel-h { margin: 20px 0 10px; }
+.plain { border: 0; background: none; padding: 0; font-weight: inherit; text-align: left; cursor: pointer; }
+.plain:hover { text-decoration: underline; }
+.strong { color: var(--text); }
+.heart.on { color: var(--red); }
+.heart.on svg { fill: currentColor; }
+.chip-btn { height: 30px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 999px; background: #fff; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.chip-btn:hover { border-color: var(--ink); }
+.chip-btn.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip-gap { width: 10px; }
+.filter { margin-bottom: 14px; }
+.tight { gap: 8px; }
+.tight input, .tight select { height: 34px; }
+.panel.tight { padding: 12px 10px; }
+.panel.tight .menu-h { padding: 0 6px 6px; }
+.more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); padding: 2px 0; }
+.more summary:hover { color: var(--text); }
+.more > :not(summary) { margin: 8px 0 0; }
+.more ul { padding-left: 18px; font-size: 13px; }
+.toast { position: fixed; inset: auto auto calc(20px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); margin: 0; border: 0; width: max-content; max-width: min(560px, 92vw); padding: 12px 18px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; box-shadow: var(--shadow-lg); }
+
+/* Plan: the week, then the day in time order */
+.wk-strip { display: flex; align-items: center; gap: 4px; margin-bottom: 16px; }
+.wk-days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.wk-day { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 8px 2px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); cursor: pointer; box-shadow: var(--shadow); }
+.wk-day:hover { border-color: var(--line-2); }
+.wk-day small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.wk-day > b { font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wk-day .lvl { justify-self: center; }
+.wk-day.today small { color: var(--red-text); }
+.wk-day.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.wk-sports { display: flex; gap: 3px; min-height: 16px; }
+.wk-sports span { color: var(--sport); }
+.race { --sport: var(--red); }
+.fuel-grid { display: grid; gap: 18px; align-items: start; }
+@media (min-width: 900px) { .fuel-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
+.fuel-day { display: grid; gap: 4px; }
+.fuel-day h2 { font-size: 20px; }
+.meters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.meters .meter { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.timeline > li { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 8px; }
+.tl-time { padding-top: 13px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-card { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); box-shadow: var(--shadow); min-width: 0; }
+.tl-card h3 { font-size: 16px; }
+.tl-card.train { background: color-mix(in srgb, var(--sport) 5%, white); border-color: color-mix(in srgb, var(--sport) 30%, white); }
+.tl-card.train .icon { color: var(--sport); }
+.tl-card.train .tick .icon { color: inherit; }
+.tl-card.off { background: none; border-style: dashed; box-shadow: none; }
+.tl-card.off h3 { color: var(--muted); }
+.tick { display: inline-flex; align-items: center; gap: 3px; color: var(--good); font-size: 13px; font-weight: 600; }
+.mac { font-variant-numeric: tabular-nums; }
+.ate { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.start { display: inline-flex; align-items: center; gap: 6px; }
+.start input { width: auto; height: 32px; padding: 0 6px; font-size: 13px; }
+.legs th, .legs td { padding: 5px 10px 5px 0; background: none; border-color: color-mix(in srgb, var(--sport) 18%, white); }
+.legs th { font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.checks { display: grid; gap: 10px; font-size: 13px; }
+.checks label { font-size: 13px; font-weight: 400; color: var(--text); }
+.checks label input { width: 84px; height: 32px; }
+.checks .seg button { padding: 0 9px; }
+.fuel .wk-row { padding: 3px 0; font-size: 13px; }
+
+/* Food log */
+.modal.tall { height: 94vh; } /* stays put while the list under the search box changes */
+.meal-pick { width: auto; max-width: 46%; height: 32px; font-size: 13px; }
+.log-grid { display: grid; gap: 20px; align-items: start; }
+@media (min-width: 760px) { .log-grid { grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr); } }
+.find { flex-wrap: nowrap; }
+.food-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+.food-list.tall { max-height: min(48vh, 480px); }
+.food-row { display: flex; align-items: center; gap: 4px; padding: 7px 10px 7px 12px; border-bottom: 1px solid var(--line); }
+.food-row:last-child { border-bottom: 0; }
+.food-row.found { border: 1px solid var(--line); border-radius: var(--r); }
+.food-main { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 0; border: 0; background: none; text-align: left; }
+button.food-main { cursor: pointer; }
+.food-main b { font-weight: 600; }
+.food-main small { font-size: 12px; color: var(--muted); }
+.ate-row { display: grid; gap: 5px; padding: 8px 8px 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.ate-row > .row:first-child { flex-wrap: nowrap; }
+.amount input { width: 84px; height: 32px; }
+.amount select { width: auto; max-width: 170px; height: 32px; }
+.idea-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.idea { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.idea ul { margin: 0; padding-left: 16px; }
+.idea .btn { margin-top: auto; }
+.idea-name { font-size: 15px; font-weight: 700; }
+.scan { position: relative; aspect-ratio: 4 / 3; border-radius: var(--r); overflow: hidden; background: var(--ink); }
+.scan video { width: 100%; height: 100%; object-fit: cover; }
+.scan i { position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: #F2263B; }
+
+/* Recipes and groceries */
+.recipe-search { flex: 1 1 260px; width: auto; max-width: 480px; }
+.recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.recipe { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 14px; text-align: left; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); box-shadow: var(--shadow); cursor: pointer; }
+.recipe:hover { border-color: var(--line-2); box-shadow: 0 4px 14px rgba(16, 16, 20, .1); }
+.recipe > b { font-size: 16px; line-height: 1.25; }
+.recipe-v { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px; margin-top: auto; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.recipe-v b { display: block; font-size: 15px; color: var(--text); }
+.recipe-top { display: grid; gap: 10px; }
+.recipe-top .stats { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.log-line select, .log-line input { width: auto; }
+.recipe-body { display: grid; gap: 24px; border-top: 1px solid var(--line); padding-top: 14px; }
+@media (min-width: 700px) { .recipe-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
+.recipe-body h3 { font-size: 16px; margin-bottom: 6px; }
+.recipe-body > label { align-content: start; }
+.ings { list-style: none; margin: 0; padding: 0; }
+.ings li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; line-height: 1.5; }
+.steps li::marker { font-weight: 700; color: var(--red-text); }
+.grocery { display: grid; gap: 14px; align-items: start; }
+@media (min-width: 900px) { .grocery { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.5fr); } }
+.cart-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cart-row .plain { font-weight: 600; }
+.cart-row span { white-space: nowrap; font-size: 13px; }
+.aisle + .aisle { margin-top: 16px; }
+.buy { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 400; color: var(--text); cursor: pointer; }
+.buy input, .switch input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--ink); }
+.buy small { display: block; font-size: 13px; color: var(--muted); }
+.buy .muted { font-size: 13px; white-space: nowrap; }
+.buy.got > .grow { color: var(--muted); text-decoration: line-through; }
+
+/* Races and tests */
+.race-grid { display: grid; gap: 14px; align-items: start; }
+@media (min-width: 900px) { .race-grid { grid-template-columns: 270px minmax(0, 1fr); } }
+.race-item { display: grid; gap: 1px; width: 100%; padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
+.race-item:hover { background: #F7F8F9; }
+.race-item.on { background: #F1F2F4; border-color: var(--line-2); }
+.race-item small { color: var(--muted); }
+.race-item span { font-size: 13px; font-weight: 600; }
+.race-name { font-size: 21px; }
+.race-stats { margin-top: 14px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.race-stats + p { margin-top: 10px; }
+.race-grid .panel > h2 { margin-bottom: 8px; }
+.race-grid .panel > * + h2 { margin-top: 20px; }
+.moments { list-style: none; margin: 0; padding: 0; }
+.moments li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.moments li:last-child { border-bottom: 0; }
+.table-wrap + p { margin-top: 10px; }
+
+/* Progress */
+.insights { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.insights li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
+.insights span { display: inline-flex; align-items: center; gap: 5px; align-self: start; font-size: 13px; font-weight: 700; color: var(--muted); }
+.insights .warn span { color: var(--red-text); } .insights .good span { color: var(--good); }
+.fuel .chart { margin: 0; }
+.dbars { position: relative; display: flex; height: 190px; padding-left: 42px; border-bottom: 1px solid var(--line-2); }
+.dgrid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid #EDEDEB; font-size: 11px; line-height: 17px; color: var(--muted); } /* no height, so the line sits exactly at its value */
+.dbar { flex: 1; min-width: 0; position: relative; display: flex; align-items: flex-end; justify-content: center; }
+.dbar.on { background: rgba(16, 16, 20, .05); }
+.dbar i { width: 58%; max-width: 22px; border-radius: 4px 4px 0 0; background: var(--ate); }
+.dbar em { position: absolute; left: 12%; right: 12%; height: 2px; margin-bottom: -1px; background: var(--ink); }
+.legend i.goal { width: 14px; height: 2px; border-radius: 0; background: var(--ink); }
+.tip { position: absolute; top: 0; z-index: 2; display: grid; margin: 0 6px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; box-shadow: var(--shadow-lg); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.dlabels { display: flex; padding: 4px 0 0 42px; font-size: 11px; color: var(--muted); }
+.dlabels span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
+
+/* Learn and Setup */
+.learn { display: grid; gap: 10px; line-height: 1.55; }
+@media (min-width: 900px) { .learn { grid-template-columns: 1fr 1fr; align-items: start; } .learn > p { grid-column: 1 / -1; } }
+.lesson { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+.lesson summary { padding: 14px 16px; font-size: 16px; font-weight: 700; cursor: pointer; }
+.lesson .stack { padding: 0 16px 16px; }
+.lesson ul { margin: 0; padding-left: 18px; }
+.setup { display: grid; gap: 14px; max-width: 1040px; }
+.intro { display: grid; gap: 6px; }
+.intro h2 { font-size: 21px; }
+.intro p { max-width: 70ch; }
+.switch { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 400; color: var(--text); cursor: pointer; }
+.meal-time { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.meal-time input[type=time] { width: 124px; }
+.meal-time input:disabled { opacity: .45; }
+.two { flex-wrap: nowrap; }
+
+@media (max-width: 700px) {
+  .meters { grid-template-columns: 1fr 1fr; }
+  .wk-strip > .icon-btn { width: 22px; }
+  .wk-days { gap: 3px; }
+  .wk-day .lvl { padding: 4px; font-size: 0; }
+  .wk-day .lvl i { width: 10px; height: 10px; }
+  .wk-sports { flex-wrap: wrap; justify-content: center; }
+  .timeline > li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .tl-time { padding-top: 4px; }
+  .insights li, .moments li { grid-template-columns: 1fr; gap: 2px; }
+}
