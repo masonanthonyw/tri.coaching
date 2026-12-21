@@ -5,13 +5,14 @@ import templates from './templates.json';
 import WorkoutModal, { SPORTS } from './WorkoutModal.jsx';
 import { WorkoutGraph } from './StepEditor.jsx';
 import { Icon } from './icons.jsx';
+import { DateModal, Toast } from './ui.jsx';
 import * as D from './dates.js';
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const BUILTIN = templates.map((t, i) => ({ ...t, id: `b${i}`, builtin: true }));
 
 // A saved workout as a small card: title, sport, planned totals and its profile.
-export function LibraryCard({ item, athlete, on, onClick, onDragStart }) {
+function LibraryCard({ item, athlete, on, onClick, onDragStart }) {
   const d = item.data, Tag = onClick ? 'button' : 'div';
   return (
     <Tag className={`lib-card ${item.sport}${on ? ' on' : ''}`} onClick={onClick} draggable={!!onDragStart} onDragStart={onDragStart}>
@@ -38,7 +39,7 @@ export function LibraryPanel({ athlete, picked, onPick, onClose }) {
   const folders = [['My library', items.filter(match)], ['Built-in', BUILTIN.filter(match)]];
   return (
     <aside className="lib-panel">
-      <div className="row between"><h2>Workout library</h2><button className="icon-btn" aria-label="Close library" onClick={onClose}><Icon name="close" /></button></div>
+      <div className="row between"><h2>Workout library</h2><button title="Close library" className="icon-btn" aria-label="Close library" onClick={onClose}><Icon name="close" /></button></div>
       <input type="search" placeholder="Search" aria-label="Search the library" value={search} onChange={e => setSearch(e.target.value)} />
       {folders.map(([name, list]) => (
         <div key={name} className="folder">
@@ -63,16 +64,15 @@ export default function Library({ me, athlete }) {
   const [sport, setSport] = useState('');
   const [edit, setEdit] = useState(null);
   const [msg, setMsg] = useState(null);
+  const [dating, setDating] = useState(null); // workout waiting for a date
   const load = useCallback(() => q(db.from('library').select('*').order('title')).then(setItems).catch(e => setMsg({ ok: false, text: e.message })), []);
   useEffect(() => { load(); }, [load]);
 
   const all = [...items, ...BUILTIN].filter(t => !sport || t.sport === sport);
 
-  async function schedule(t) {
-    const date = prompt(`Put "${t.title}" on ${athlete.full_name}'s calendar on which date? (YYYY-MM-DD)`, D.today());
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  async function schedule(t, date) {
     await q(db.from('workouts').insert({ ...structuredClone(t.data), athlete_id: athlete.id, date, created_by: me.id }))
-      .then(() => setMsg({ ok: true, text: `Added to ${D.label(date)}.` })).catch(e => setMsg({ ok: false, text: e.message }));
+      .then(() => setMsg({ ok: true, text: `${t.title} is on ${athlete.id === me.id ? 'your' : `${athlete.full_name}'s`} calendar for ${D.label(date)}.` })).catch(e => setMsg({ ok: false, text: e.message }));
   }
 
   return (
@@ -86,18 +86,20 @@ export default function Library({ me, athlete }) {
           <button className="btn red" onClick={() => setEdit({ item: {}, workout: { sport: sport || 'bike', steps: [], exercises: [] } })}>New library workout</button>
         </div>
       </div>
-      {msg && <p className={msg.ok ? 'ok' : 'err'} role="status">{msg.text}</p>}
+      {!all.length && <p className="empty">No {sport} workouts saved yet. Press New library workout to build one.</p>}
       <div className="lib-grid">
         {all.map(t => (
           <div key={t.id} className="lib-item">
             <LibraryCard item={t} athlete={athlete} />
             <div className="row gap">
-              <button className="btn sm ink" onClick={() => schedule(t)}>Add to calendar</button>
+              <button className="btn sm ink" onClick={() => setDating(t)}>Add to calendar</button>
               {t.builtin ? <span className="focus-tag">Built-in</span> : <button className="btn sm" onClick={() => setEdit({ item: t, workout: { ...t.data } })}>Edit</button>}
             </div>
           </div>
         ))}
       </div>
+      {dating && <DateModal title={dating.title} action="Add to calendar" value={D.today()} onPick={date => schedule(dating, date)} onClose={() => setDating(null)} />}
+      <Toast msg={msg} onDone={() => setMsg(null)} />
       {edit && <WorkoutModal me={me} athlete={athlete} workout={edit.workout} libraryItem={edit.item} onClose={() => setEdit(null)} onSaved={load} />}
     </section>
   );

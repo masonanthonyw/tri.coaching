@@ -3,6 +3,7 @@ import * as D from './dates.js';
 import { Icon } from './icons.jsx';
 import { fmtDuration } from './metrics.js';
 import { LEVEL, insights, refKg, round } from './fuel.js';
+import { useWidth } from './ui.jsx';
 import { Level, fluid, kgIn, num, wUnit } from './fuelui.jsx';
 
 const avg = (xs, f) => (xs.length ? xs.reduce((t, x) => t + f(x), 0) / xs.length : 0);
@@ -56,7 +57,7 @@ function DayBars({ title, unit, rows, ate, goal }) {
   const top = round(Math.max(...rows.map(r => Math.max(ate(r), goal(r)))) * 1.08, unit === ' g' ? 100 : 500), r = rows[hit];
   return (
     <figure className="chart">
-      <div className="panel-head"><h2>{title}</h2><div className="legend" style={{ margin: 0 }}><span><i style={{ '--k': 'var(--ate)' }} />Eaten</span><span><i className="goal" />Target</span></div></div>
+      <div className="panel-head"><h2>{title}</h2><div className="legend"><span><i style={{ '--k': 'var(--ate)' }} />Eaten</span><span><i className="goal" />Target</span></div></div>
       <div className="dbars" onPointerLeave={() => setHit(null)}>
         {[1, 0.5].map(f => <span key={f} className="dgrid" style={{ bottom: `${f * 100}%` }}>{num(top * f)}</span>)}
         {rows.map((x, i) => (
@@ -73,17 +74,20 @@ function DayBars({ title, unit, rows, ate, goal }) {
 }
 
 function Weights({ xs, units, goal }) {
-  const [hit, setHit] = useState(null);
   if (xs.length < 2) return <div className="panel"><h2>Weight</h2><p className="muted" style={{ marginTop: 6 }}>Save your weight on the Plan tab on two or more days to see the trend.</p></div>;
-  const W = 900, H = 200, pad = 40, t0 = D.parse(xs[0].date), days = Math.max(1, (D.parse(xs.at(-1).date) - t0) / 864e5), ys = xs.map(x => kgIn(x.kg, units));
+  return <WeightChart xs={xs} units={units} goal={goal} />;
+}
+function WeightChart({ xs, units, goal }) {
+  const [hit, setHit] = useState(null), [ref, W] = useWidth(900);
+  const H = 200, pad = 40, t0 = D.parse(xs[0].date), days = Math.max(1, (D.parse(xs.at(-1).date) - t0) / 864e5), ys = xs.map(x => kgIn(x.kg, units));
   const lo = Math.floor(Math.min(...ys) - 1), hi = Math.ceil(Math.max(...ys) + 1);
   const at = xs.map((x, i) => [pad + ((D.parse(x.date) - t0) / 864e5 / days) * (W - pad - 16), 12 + (1 - (ys[i] - lo) / (hi - lo)) * (H - 40)]);
-  const near = e => { const b = e.currentTarget.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * W; setHit(at.reduce((a, p, i) => (Math.abs(p[0] - x) < Math.abs(at[a][0] - x) ? i : a), 0)); };
+  const near = e => { const b = e.currentTarget.getBoundingClientRect(), x = e.clientX - b.left; setHit(at.reduce((a, p, i) => (Math.abs(p[0] - x) < Math.abs(at[a][0] - x) ? i : a), 0)); };
   const i = hit ?? xs.length - 1, change = Math.round((ys.at(-1) - ys[0]) * 10) / 10;
   return (
     <figure className="chart">
       <div className="panel-head"><h2>Weight</h2><span className="small muted">{D.label(xs[i].date)}: <b className="strong">{ys[i]} {wUnit(units)}</b>{hit == null && `, ${change > 0 ? '+' : ''}${change} since ${D.label(xs[0].date, { month: 'short', day: 'numeric' })}`}{goal > 0 && `, goal ${kgIn(goal, units)}`}</span></div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Weight from ${ys[0]} to ${ys.at(-1)} ${wUnit(units)}`} onPointerMove={near} onPointerDown={near} onPointerLeave={() => setHit(null)}>
+      <svg ref={ref} width="100%" height={H} role="img" aria-label={`Weight from ${ys[0]} to ${ys.at(-1)} ${wUnit(units)}`} onPointerMove={near} onPointerDown={near} onPointerLeave={() => setHit(null)}>
         {[lo, (lo + hi) / 2, hi].map(v => { const y = 12 + (1 - (v - lo) / (hi - lo)) * (H - 40); return <g key={v}><line x1={pad} x2={W - 8} y1={y} y2={y} stroke="#EDEDEB" /><text x={pad - 6} y={y + 4} textAnchor="end">{v}</text></g>; })}
         <path d={at.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('')} fill="none" stroke="var(--ate)" strokeWidth="2" strokeLinejoin="round" />
         <circle cx={at[i][0]} cy={at[i][1]} r="5" fill="var(--ate)" stroke="#fff" strokeWidth="2" />

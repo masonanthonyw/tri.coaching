@@ -144,4 +144,5 @@ export const POWER_ZONES = [['Z1 Recovery', 0, 55], ['Z2 Endurance', 56, 75], ['
 export const HR_ZONES = [['Z1 Recovery', 0, 81], ['Z2 Aerobic', 82, 89], ['Z3 Tempo', 90, 93], ['Z4 Threshold', 94, 99], ['Z5 VO2max', 100, 150]];
 // Run pace zones as % of threshold speed (Friel-style).
 export const PACE_ZONES = [['Z1 Recovery', 0, 77], ['Z2 Aerobic', 78, 87], ['Z3 Tempo', 88, 94], ['Z4 Threshold', 95, 100], ['Z5 VO2max', 101, 200]];
+export const PEAK_LABELS = { 5: '5s', 15: '15s', 30: '30s', 60: '1m', 300: '5m', 600: '10m', 1200: '20m', 1800: '30m', 3600: '60m' };
 export const ZONE_COLORS = ['#9CA3AF', '#2563EB', '#16A34A', '#EAB308', '#EA580C', '#DC2626'];

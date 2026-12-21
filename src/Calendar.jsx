@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
-import { db, q } from './db.js';
+import { ACTIVITY_COLS, db, q } from './db.js';
 import { trainingLoad, compliance, fmtDuration, fmtDistance, fmtSpeedFor, pmc } from './metrics.js';
 import * as D from './dates.js';
-import { Modal } from './ui.jsx';
+import { Loading, Modal } from './ui.jsx';
 import { Icon } from './icons.jsx';
 import { DatePick } from './fields.jsx';
 import WorkoutModal, { SPORTS } from './WorkoutModal.jsx';
@@ -11,11 +11,10 @@ import { LibraryPanel } from './Library.jsx';
 import { FuelTag, useFuelDays } from './fuelui.jsx';
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
-export const LIST = 'id, athlete_id, date, sport, title, duration_s, distance_m, tss, intensity, avg_hr, avg_power, np, avg_speed, source, rpe';
 const ADD = 4; // weeks added when scrolling past either end
 
 // Upload files, compute load with the athlete's thresholds, skip duplicates, and attach each to that day's plan.
-export async function uploadFiles(files, athlete) {
+async function uploadFiles(files, athlete) {
   const { parseFile } = await import('./parse.js'); // the FIT decoder is large, so load it only when uploading
   const results = [];
   for (const file of files) {
@@ -64,15 +63,15 @@ export default function Calendar({ me, athlete }) {
     const end = D.addDays(from, weeks * 7 - 1), hist = D.addDays(from, -120);
     const [workouts, activities, history] = await Promise.all([
       q(db.from('workouts').select('*').eq('athlete_id', athlete.id).gte('date', from).lte('date', end)),
-      q(db.from('activities').select(LIST).eq('athlete_id', athlete.id).gte('date', from).lte('date', end)),
+      q(db.from('activities').select(ACTIVITY_COLS).eq('athlete_id', athlete.id).gte('date', from).lte('date', end)),
       q(db.from('activities').select('date, tss').eq('athlete_id', athlete.id).gte('date', hist).lt('date', from)),
     ]);
     if (opts.keep) keepH.current = scroller.current.scrollHeight;
     setView({ from, weeks, data: { workouts, activities, fit: fitnessByDay(history, activities, workouts, hist, end) } });
     if (opts.focus) setFocus(opts.focus);
   }, [athlete.id]);
-  const reload = () => view && go(view.from, view.weeks).catch(e => setStatus([e.message]));
-  useEffect(() => { go(D.addDays(D.monday(t), -7 * ADD), 3 * ADD).catch(e => setStatus([e.message])); }, [go]);
+  const reload = () => go(view?.from || D.addDays(D.monday(t), -7 * ADD), view?.weeks || 3 * ADD).catch(e => setStatus([e.message]));
+  useEffect(() => { reload(); }, [go]);
 
   // Keep the same weeks on screen after adding weeks above, then honour a pending scroll.
   useLayoutEffect(() => {
@@ -93,7 +92,7 @@ export default function Calendar({ me, athlete }) {
       if (!e.isIntersecting || busy.current) return;
       busy.current = true;
       const top = e.target.dataset.edge === 'top';
-      go(top ? D.addDays(view.from, -7 * ADD) : view.from, view.weeks + ADD, { keep: top }).finally(() => { busy.current = false; });
+      go(top ? D.addDays(view.from, -7 * ADD) : view.from, view.weeks + ADD, { keep: top }).catch(e => setStatus([e.message])).finally(() => { busy.current = false; });
     }), { root, rootMargin: '400px 0px' });
     root.querySelectorAll('[data-edge]').forEach(n => io.observe(n));
     return () => io.disconnect();
@@ -111,7 +110,7 @@ export default function Calendar({ me, athlete }) {
     const wk = D.monday(day);
     const end = view && D.addDays(view.from, view.weeks * 7);
     if (view && wk >= view.from && wk < end) setFocus(wk);
-    else go(D.addDays(wk, -7 * ADD), 3 * ADD, { focus: wk });
+    else go(D.addDays(wk, -7 * ADD), 3 * ADD, { focus: wk }).catch(e => setStatus([e.message]));
   }
   function step(n) {
     const el = scroller.current;
@@ -175,7 +174,7 @@ export default function Calendar({ me, athlete }) {
 
         <div className="cal-scroll" ref={scroller} onScroll={onScroll}>
           <div className="cal-dow">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Summary'].map(d => <div key={d}>{d}</div>)}</div>
-          {!view && <p className="muted" style={{ padding: 16 }}>Loading…</p>}
+          {!view && !status && <Loading />}
           <div data-edge="top" />
           {weeks.map(wk => {
             const days = Array.from({ length: 7 }, (_, i) => D.addDays(wk, i));
@@ -187,7 +186,7 @@ export default function Calendar({ me, athlete }) {
                     onDragOver={e => { e.preventDefault(); setOver(day); }} onDragLeave={() => setOver(o => (o === day ? null : o))} onDrop={e => drop(e, day)}
                     onClick={e => { if (picked) place(picked, day); else if (e.target === e.currentTarget || e.target.classList.contains('day-body')) setAdding(day); }}>
                     <div className="day-head">
-                      <span className="wd">{D.label(day, { weekday: 'short' })} </span>{day === t ? 'Today ' : ''}{D.label(day, day.endsWith('-01') ? { month: 'short', day: 'numeric', ...(day.endsWith('01-01') && { year: 'numeric' }) } : { day: 'numeric' })}
+                      <span>{day === t ? 'Today ' : ''}<span className="wd">{D.label(day, { weekday: 'short' })} </span>{D.label(day, day.endsWith('-01') ? { month: 'short', day: 'numeric' } : { day: 'numeric' })}</span>
                       <FuelTag d={fuel[day]} />
                     </div>
                     <div className="day-body">
@@ -254,7 +253,7 @@ function ActualLine({ a }) {
 export function ActivityChip({ a, onClick }) {
   return (
     <button className={`chip ${a.sport} c-unplanned`} onClick={onClick}>
-      <span className="top"><Icon name={a.sport} size={15} /><i className="status" /></span>
+      <span className="top"><Icon name={a.sport} size={15} /></span>
       <span className="title">{a.title}</span>
       <ActualLine a={a} />
     </button>
@@ -270,7 +269,7 @@ export function PlannedChip({ w, act, today, onClick, draggable }) {
   return (
     <button className={`chip ${w.sport} c-${st}`} onClick={onClick} draggable={draggable}
       onDragStart={draggable ? e => e.dataTransfer.setData('text/plain', `move:${w.id}`) : undefined}>
-      <span className="top"><Icon name={w.sport} size={15} />{act && <Icon name="check" size={14} />}<i className="status" /></span>
+      <span className="top"><Icon name={w.sport} size={15} />{act && <Icon name="check" size={14} />}</span>
       <span className="title">{w.title}</span>
       {act ? <ActualLine a={act} /> : plan && <span className="m">{plan}</span>}
       {act && plan && <span className="m faint">Plan: {plan}</span>}
@@ -292,7 +291,7 @@ function WeekSummary({ acts, plan, fit, future }) {
       </div>}
       <div className="wk-row"><span>Duration</span><b>{fmtDuration(secs(acts)) || '0:00'}{plannedSec > 0 && <small> / {fmtDuration(plannedSec)}</small>}</b></div>
       {plannedSec > 0 && <div className="bar" aria-label={`${pct}% of planned time`}><i style={{ width: `${pct}%` }} /></div>}
-      <div className="wk-row"><span>Distance</span><b>{fmtDistance('run', meters)}</b></div>
+      {meters > 0 && <div className="wk-row"><span>Distance</span><b>{fmtDistance('run', meters)}</b></div>}
       <div className="wk-row"><span>TSS</span><b>{tss}{plannedTss > 0 && <small> / {plannedTss}</small>}</b></div>
       {['swim', 'bike', 'run', 'strength'].map(s => {
         const xs = acts.filter(a => a.sport === s);

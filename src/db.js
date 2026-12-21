@@ -1,7 +1,9 @@
 // The app's backend: a small query API (shaped like Supabase's) over one online JSON document in Firebase
 // (see firebase.js). Which account is signed in stays on each device; everything else is online.
-import { readData, writeData } from './firebase.js';
+import { encode, readData, writeData } from './firebase.js';
 
+// Activity fields that lists and daily totals need. Leaves out the samples, which are most of the data.
+export const ACTIVITY_COLS = 'id, athlete_id, date, start_time, sport, title, duration_s, distance_m, tss, intensity, avg_hr, avg_power, np, avg_speed, work_kj, source, rpe';
 const FUEL = ['fuel_days', 'fuel_tests', 'races', 'recipes']; // the Fuel tab's tables, one owner per row
 const empty = () => ({ users: [], profiles: [], coach_athletes: [], invites: [], activities: [], workouts: [], comments: [], library: [], ...Object.fromEntries(FUEL.map(t => [t, []])) });
 let state = null, sha = null, saving = Promise.resolve(), busy = 0;
@@ -18,20 +20,22 @@ async function load() {
 }
 // Saves run one at a time so each one sends the sha the previous one got back.
 function save() {
-  const snapshot = JSON.stringify(state);
+  const snapshot = encode(state);
   saving = saving.catch(() => {}).then(async () => {
-    try { sha = await writeData(JSON.parse(snapshot), sha); }
+    try { sha = await writeData(snapshot, sha); }
     catch (err) { state = null; throw err; } // reload on the next call
   });
   return saving;
 }
 const emit = (event = 'change') => listeners.forEach(fn => fn(event, session));
 
-// When the app comes back to the front, pick up changes made on another device.
+// When the app comes back to the front, pick up changes made on another device. That redraws every screen,
+// so it waits while something is being filled in: an open workout would lose its edits.
+const editing = () => document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, form select');
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || !state) return;
+  if (document.visibilityState !== 'visible' || !state || editing()) return;
   const remote = await readData().catch(() => null);
-  if (remote && remote.sha !== sha && !busy) { state = { ...empty(), ...remote.data }; sha = remote.sha; emit('refresh'); }
+  if (remote && remote.sha !== sha && !busy && !editing()) { state = { ...empty(), ...remote.data }; sha = remote.sha; emit('refresh'); }
 });
 
 export async function exportData() { return JSON.stringify(await load()); }
@@ -82,7 +86,7 @@ const join = (table, r) => table === 'comments' ? { ...r, author: state.profiles
 
 class Query {
   constructor(table) { this.table = table; this.filters = []; this.op = 'select'; this.sort = null; }
-  select() { this.returning = true; return this; }
+  select(cols) { this.cols = cols && /^[\w, ]+$/.test(cols) ? cols.split(', ') : null; return this; } // '*' and joins return whole rows
   order(col, { ascending = true } = {}) { this.sort = [col, ascending]; return this; }
   eq(k, v) { this.filters.push(r => r[k] === v); return this; }
   is(k, v) { this.filters.push(r => (r[k] ?? null) === v); return this; }
@@ -122,12 +126,11 @@ class Query {
       const [c, asc] = this.sort;
       rows = [...rows].sort((a, b) => (a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0) * (asc ? 1 : -1));
     }
-    const data = structuredClone(rows.map(r => join(t, r)));
+    const data = structuredClone(rows.map(r => (this.cols ? Object.fromEntries(this.cols.map(c => [c, r[c]])) : join(t, r))));
     if (this.one) return data.length === 1 ? { data: data[0], error: null } : fail('Not found');
     return { data, error: null };
   }
 }
-
 
 export const db = {
   from: table => new Query(table),

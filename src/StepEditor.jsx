@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PHASES, STROKES, EQUIPMENT, TARGETS_FOR, TARGET_LABEL, newStep, newRepeat, targetText, flatten, stepSeconds, intensity } from './structure.js';
 import { ClockInput, DistanceInput } from './fields.jsx';
 import { ZONE_COLORS } from './metrics.js';
+import { Icon } from './icons.jsx';
 
 const modeLabel = (type, sport) => ({
   power: ['% FTP', 'W'], hr: ['% LTHR', 'bpm'], pace: ['% thresh', sport === 'swim' ? '/100yd' : '/mi'],
@@ -42,7 +43,7 @@ export default function StepEditor({ items, sport, athlete, onChange }) {
               onUp={() => k > 0 && update(i, { ...it, steps: swap(it.steps, k, k - 1) })}
               onDown={() => k < it.steps.length - 1 && update(i, { ...it, steps: swap(it.steps, k, k + 1) })} />
           ))}
-          <div><button type="button" className="btn sm" onClick={() => update(i, { ...it, steps: [...it.steps, newStep('active', defSport)] })}>+ Step in repeat</button></div>
+          <div><button type="button" className="btn sm" onClick={() => update(i, { ...it, steps: [...it.steps, newStep('active', defSport)] })}><Icon name="plus" size={14} />Step in repeat</button></div>
         </div>
       ) : (
         <StepRow key={i} step={it} sport={stepSport(it)} brick={sport === 'brick'} athlete={athlete} onChange={v => update(i, v)}
@@ -66,14 +67,14 @@ export function BlockPalette({ sport, onAdd }) {
   const s = sport === 'brick' ? 'bike' : undefined;
   return (
     <div className="palette">
-      <span className="small muted">Click blocks to build the workout</span>
+      <span className="small muted">Add blocks to build the workout</span>
       <div className="palette-grid">
         {BLOCKS.map(([name, bars, make]) => (
-          <button key={name} type="button" title={name} aria-label={`Add ${name}`} onClick={() => onAdd(make(s))}>
-            {bars.map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}
+          <button key={name} type="button" aria-label={`Add ${name}`} onClick={() => onAdd(make(s))}>
+            <span>{bars.map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</span><small>{name.replace(': ', ' ')}</small>
           </button>
         ))}
-        {sport === 'brick' && <button type="button" className="txt" onClick={() => onAdd({ ...newStep('active', 'run'), name: 'Transition run' })}>+ Run off bike</button>}
+        {sport === 'brick' && <button type="button" onClick={() => onAdd({ ...newStep('active', 'run'), name: 'Transition run' })}><span className="run"><Icon name="run" size={20} /></span><small>Run off bike</small></button>}
       </div>
     </div>
   );
@@ -81,14 +82,12 @@ export function BlockPalette({ sport, onAdd }) {
 
 const swap = (arr, a, b) => { const n = [...arr]; [n[a], n[b]] = [n[b], n[a]]; return n; };
 
-function Actions({ onUp, onDown, onDup, onDel, onMore, moreOpen }) {
+export function Actions({ onUp, onDown, onDup, onDel, onMore, moreOpen }) {
+  const btn = (name, label, onClick, more) => <button type="button" className="icon-btn" aria-label={label} title={label} onClick={onClick} {...more}><Icon name={name} size={16} /></button>;
   return (
-    <div className="row step-actions" style={{ gap: 2, flexWrap: 'nowrap' }}>
-      {onMore && <button type="button" className="icon-btn" aria-expanded={moreOpen} aria-label="More options" title="More options" onClick={onMore}>{moreOpen ? '−' : '+'}</button>}
-      <button type="button" className="icon-btn" aria-label="Move up" title="Move up" onClick={onUp}>↑</button>
-      <button type="button" className="icon-btn" aria-label="Move down" title="Move down" onClick={onDown}>↓</button>
-      <button type="button" className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={onDup}>⧉</button>
-      <button type="button" className="icon-btn" aria-label="Delete" title="Delete" onClick={onDel}>×</button>
+    <div className="step-actions">
+      {onMore && btn(moreOpen ? 'minus' : 'plus', moreOpen ? 'Fewer options' : 'More options', onMore, { 'aria-expanded': moreOpen })}
+      {btn('up', 'Move up', onUp)}{btn('down', 'Move down', onDown)}{btn('copy', 'Duplicate', onDup)}{btn('close', 'Delete', onDel)}
     </div>
   );
 }
@@ -101,7 +100,9 @@ function StepRow({ step, sport, brick, athlete, onChange, onDel, onDup, onUp, on
   const types = TARGETS_FOR[sport] || TARGETS_FOR.other;
   const [pctLabel, absLabel] = modeLabel(t.type, sport);
   const paceAbs = t.type === 'pace' && t.mode === 'abs';
-  const unit = step.dur.unit || (sport === 'swim' ? 'yd' : sport === 'run' ? 'mi' : 'mi');
+  const unit = step.dur.unit || (sport === 'swim' ? 'yd' : 'mi');
+  const endsBy = <label>Ends by<select value={step.dur.type} onChange={e => set({ dur: { ...step.dur, type: e.target.value, value: { time: 300, distance: sport === 'swim' ? 91.44 : 1609.344 }[e.target.value] ?? '' } })}>
+    <option value="time">Time</option><option value="distance">Distance</option><option value="open">Lap button</option></select></label>;
 
   return (
     <div className={`step ph-${step.phase}`}>
@@ -111,8 +112,7 @@ function StepRow({ step, sport, brick, athlete, onChange, onDel, onDup, onUp, on
         <label>Name<input value={step.name} placeholder={PHASES[step.phase]} onChange={e => set({ name: e.target.value })} /></label>
         {brick ? <label>Sport<select value={step.sport || 'bike'} onChange={e => set({ sport: e.target.value })}>
           <option value="bike">Bike</option><option value="run">Run</option><option value="swim">Swim</option></select></label>
-          : <label>Ends by<select value={step.dur.type} onChange={e => set({ dur: { ...step.dur, type: e.target.value, value: e.target.value === 'time' ? 300 : e.target.value === 'distance' ? (sport === 'swim' ? 91.44 : 1609.344) : '' } })}>
-            <option value="time">Time</option><option value="distance">Distance</option><option value="open">Lap button</option></select></label>}
+          : endsBy}
         <label>{step.dur.type === 'distance' ? 'Distance' : step.dur.type === 'time' ? 'Time' : ' '}
           {step.dur.type === 'time' && <ClockInput label="Step time" value={step.dur.value} onChange={v => set({ dur: { ...step.dur, value: v } })} />}
           {step.dur.type === 'distance' && <DistanceInput label="Step distance" meters={step.dur.value} unit={unit}
@@ -133,12 +133,7 @@ function StepRow({ step, sport, brick, athlete, onChange, onDel, onDup, onUp, on
         </> : <><span /><span /></>}
         <Actions onUp={onUp} onDown={onDown} onDup={onDup} onDel={onDel} onMore={() => setMore(!more)} moreOpen={more} />
       </div>
-      {brick && (
-        <div className="row gap small">
-          <label style={{ width: 140 }}>Ends by<select value={step.dur.type} onChange={e => set({ dur: { ...step.dur, type: e.target.value } })}>
-            <option value="time">Time</option><option value="distance">Distance</option><option value="open">Lap button</option></select></label>
-        </div>
-      )}
+      {brick && <div className="step-ends">{endsBy}</div>}
       <div className="means">{targetText({ ...step, sport }, athlete) || ' '}</div>
       {more && (
         <div className="step-more">

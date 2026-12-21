@@ -1,11 +1,12 @@
 // The Fuel tab: a nutrition plan driven by the training calendar.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { db, q } from './db.js';
 import * as D from './dates.js';
 import { Icon } from './icons.jsx';
 import { MEALS, ageOn, canLose, planDay, ready, setup } from './fuel.js';
 import { AVOID, DIETS, kitchen } from './food.js';
 import { Level, dayPlan, fuelData, kgIn, num, saveDay, saveNutrition, toKg, wUnit } from './fuelui.jsx';
+import { Failed, Loading, Toast, useTabRow } from './ui.jsx';
 import Plan from './FuelPlan.jsx';
 import LogModal from './FuelLog.jsx';
 import Recipes, { Groceries, RecipeModal } from './FuelRecipes.jsx';
@@ -21,6 +22,7 @@ export default function Fuel({ me, athlete, reload }) {
   const go = k => { setTab(k); scrollTo(0, 0); };
   const [day, setDay] = useState(t);
   const [data, setData] = useState(null);
+  const tabRow = useTabRow(tab + Boolean(data));
   const [own, setOwn] = useState([]); // the athlete's own recipes, meals and foods
   const [log, setLog] = useState(null); // { date, meal, view }
   const [recipe, setRecipe] = useState(null); // { r, x, date, meal }
@@ -31,19 +33,20 @@ export default function Fuel({ me, athlete, reload }) {
     const [d, rows] = await Promise.all([fuelData(athlete, from, to), q(db.from('recipes').select('*').eq('athlete_id', athlete.id).order('created_at'))]);
     setData(d); setOwn(rows);
   }, [athlete.id, from, to]);
-  useEffect(() => { load().catch(e => setErr(e.message)); }, [load]);
+  const retry = () => { setErr(null); load().catch(e => setErr(e.message)); };
+  useEffect(retry, [load]);
   const kit = useMemo(() => kitchen(own), [own]);
 
   // A save changes the copy in memory at once and uploads after, so redraw straight away and only complain if the upload fails.
   const act = job => {
-    const say = e => setErr(/fetch|load failed|network/i.test(e.message) ? "No connection, so that last change didn't save. Try it again in a moment." : e.message);
-    const redraw = () => Promise.all([load(), reload()]).catch(say);
+    const say = e => setErr(e.message);
+    const redraw = () => Promise.all([load(), reload()]);
     setErr(null);
-    job.catch(e => { say(e); redraw(); });
-    return new Promise(done => setTimeout(done)).then(redraw);
+    job.catch(e => { redraw().catch(() => {}); say(e); }); // the failed save is the news, not the redraw after it
+    return new Promise(done => setTimeout(done)).then(redraw).catch(() => {});
   };
   const ctx = {
-    me, athlete, on, n: setup(athlete), kit, data, t, day, setDay, go, act, load, setErr,
+    me, athlete, on, n: setup(athlete), kit, data, t, day, setDay, go, act, load,
     plan: d => dayPlan(d, athlete, data),
     edit: (d, fn) => act(saveDay(athlete, d, fn)),
     tweak: patch => act(saveNutrition(athlete, patch)),
@@ -54,26 +57,19 @@ export default function Fuel({ me, athlete, reload }) {
     const now = new Date(), min = now.getHours() * 60 + now.getMinutes(), { meals } = ctx.plan(day);
     ctx.openLog(day, (day === t ? meals.find(m => !m.items.length && !m.skipped && m.t >= min - 90) || meals.at(-1) : meals[0]).key);
   }
-  if (!data) return err ? <p className="err">{err}</p> : <p className="muted">Loading…</p>;
+  if (!data) return err ? <Failed retry={retry}>{err}</Failed> : <Loading />;
   const Page = TABS[tab][1], blocked = !on && ['plan', 'progress'].includes(tab);
   return (
     <section className="fuel">
       <div className="toolbar"><div><h1>Fuel</h1><p className="sub">{athlete.id === me.id ? 'What to eat today, from the training on your calendar' : athlete.full_name}</p></div>
         {on && <button className="btn red" onClick={quickLog}><Icon name="plus" size={16} />Log food</button>}</div>
-      <div className="tabs fuel-tabs">{Object.entries(TABS).map(([k, [name]]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>{name}</button>)}</div>
-      {blocked ? <div className="empty"><p>Your plan needs your weight, height and birth year first.</p><button className="btn red" style={{ marginTop: 12 }} onClick={() => go('setup')}>Set up Fuel</button></div> : <Page key={athlete.id} ctx={ctx} />}
+      <div className="tabs fuel-tabs" ref={tabRow}>{Object.entries(TABS).map(([k, [name]]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>{name}</button>)}</div>
+      {blocked ? <div className="empty"><p>Your plan needs your weight, height and birth year first.</p><button className="btn red" onClick={() => go('setup')}>Set up Fuel</button></div> : <Page key={athlete.id} ctx={ctx} />}
       {log && <LogModal ctx={ctx} date={log.date} meal={log.meal} view={log.view} onClose={() => setLog(null)} />}
       {recipe && <RecipeModal key={recipe.r.id} ctx={ctx} {...recipe} onClose={() => setRecipe(null)} />}
-      {err && <Toast key={err} onDone={() => setErr(null)}>{err}</Toast>}
+      <Toast msg={err && { text: err }} onDone={() => setErr(null)} />
     </section>
   );
-}
-
-// A popover, so a failed save shows even over an open window. It goes away on its own because that window blocks taps outside it.
-function Toast({ children, onDone }) {
-  const ref = useRef();
-  useEffect(() => { ref.current.showPopover?.(); const id = setTimeout(onDone, 9000); return () => clearTimeout(id); }, []);
-  return <div ref={ref} popover="manual" className="toast" role="alert">{children}</div>;
 }
 
 // --- Setup ---

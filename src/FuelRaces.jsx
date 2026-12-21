@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { db, q } from './db.js';
 import * as D from './dates.js';
 import { Icon } from './icons.jsx';
-import { Modal } from './ui.jsx';
+import { Modal, ask } from './ui.jsx';
 import { ClockInput } from './fields.jsx';
 import { fmtDuration } from './metrics.js';
 import { RACES, UNTESTED, carbResult, clock, countdown, isLong, raceLegs, raceSeconds, racePlan, round, sweatRate, sweatResult, tested } from './fuel.js';
@@ -105,8 +105,8 @@ function RaceForm({ ctx, race, onClose, onSaved }) {
     act(q(race.id ? db.from('races').update(row).eq('id', id) : db.from('races').insert({ id, ...row, done: [], athlete_id: athlete.id })));
     onSaved(id); onClose();
   }
-  function remove() {
-    if (!confirm(`Delete ${race.name}?`)) return;
+  async function remove() {
+    if (!await ask(`Delete ${race.name}?`)) return;
     act(q(db.from('races').delete().eq('id', race.id)));
     onClose();
   }
@@ -187,7 +187,7 @@ export function Tests({ ctx }) {
         <div className="table-wrap" style={{ marginTop: 10 }}><table><thead><tr><th>Date</th><th>Test</th><th>Sport</th><th>Result</th><th>Details</th><th /></tr></thead>
           <tbody>{tests.map(x => <tr key={x.id}><td>{D.label(x.date, { month: 'short', day: 'numeric', year: 'numeric' })}</td><td>{x.kind === 'sweat' ? 'Sweat' : 'Carbs'}</td><td>{LEG[x.sport]}</td><td><b>{x.kind === 'sweat' ? `${x.rate} L an hour` : `${x.rate} g an hour`}</b></td>
             <td className="wrap">{x.kind === 'sweat' ? [mins(x.minutes * 60), `drank ${fluid(x.drank_ml, u)}`, x.temp_f && `${Math.round(u === 'us' ? x.temp_f : ((x.temp_f - 32) * 5) / 9)}°`, x.sodium_mg_l && `${x.sodium_mg_l} mg/L sodium`].filter(Boolean).join(', ') : [mins(x.minutes * 60), `${x.grams} g`, FEEL[x.comfort].toLowerCase(), x.notes].filter(Boolean).join(', ')}</td>
-            <td><button className="icon-btn" aria-label="Delete this test" onClick={() => confirm('Delete this test?') && act(q(db.from('fuel_tests').delete().eq('id', x.id)))}><Icon name="close" size={15} /></button></td></tr>)}</tbody></table></div></div>}
+            <td><button className="icon-btn" aria-label="Delete this test" onClick={async () => await ask('Delete this test?') && act(q(db.from('fuel_tests').delete().eq('id', x.id)))}><Icon name="close" size={15} /></button></td></tr>)}</tbody></table></div></div>}
     </>
   );
 }

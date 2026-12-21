@@ -1,7 +1,7 @@
 // Fuel pieces shared by the Fuel tab, Home, the calendar and the workout screen.
 // The food and recipe lists stay out of here so the rest of the app doesn't have to load them.
 import { useEffect, useState } from 'react';
-import { db, q } from './db.js';
+import { ACTIVITY_COLS, db, q } from './db.js';
 import * as D from './dates.js';
 import { LEVEL, clamp, clock, fuelFor, planDay, ready, sessionsOn, setup } from './fuel.js';
 
@@ -18,13 +18,13 @@ export const num = x => Math.round(x).toLocaleString();
 // --- Data ---
 // Everything the daily plan needs. Races and tests are read whole, and workouts run a few days past the end for "tomorrow" and carb loads.
 export async function fuelData(athlete, from, to) {
-  const get = (table, lo, hi) => {
-    let x = db.from(table).select('*').eq('athlete_id', athlete.id);
+  const get = (table, lo, hi, cols = '*') => {
+    let x = db.from(table).select(cols).eq('athlete_id', athlete.id);
     if (lo) x = x.gte('date', lo).lte('date', hi);
     return q(x);
   };
   const far = D.addDays(to, 3);
-  const [workouts, activities, races, tests, days] = await Promise.all([get('workouts', from, far), get('activities', from, far), get('races'), get('fuel_tests'), get('fuel_days', from, to)]);
+  const [workouts, activities, races, tests, days] = await Promise.all([get('workouts', from, far), get('activities', from, far, ACTIVITY_COLS), get('races'), get('fuel_tests'), get('fuel_days', from, to)]);
   return { workouts, activities, races, tests, days: Object.fromEntries(days.map(d => [d.date, d])) };
 }
 export const dayPlan = (date, athlete, data) => planDay(date, athlete, { ...data, log: data.days[date] });

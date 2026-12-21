@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Icon } from './icons.jsx';
+import { Actions } from './StepEditor.jsx';
 
 let library = null; // [name, focus, video, description], loaded on first use (~160 KB)
 const loadLibrary = async () => (library ??= (await import('./exercises.json')).default);
@@ -6,7 +8,7 @@ const loadLibrary = async () => (library ??= (await import('./exercises.json')).
 const REPS = ['5', '6 - 8', '8 - 10', '8 - 12', '10', '12 - 15', '15 - 20', '30s', '45s', '60s', 'Max'];
 const RESTS = ['30s', '60s', '90s', '2 mins', '3 mins', '4 mins', '5 mins'];
 const uid = () => Math.random().toString(36).slice(2, 9);
-export const newLift = (name = '', focus = '', video = '', notes = '') =>
+const newLift = (name = '', focus = '', video = '', notes = '') =>
   ({ id: uid(), group: '', name, focus, video, notes, sets: '3', reps: '10', rest: '60s', weight: '', tempo: '', rpe: '' });
 
 // Coach builds the lift list; the athlete logs each set.
@@ -42,10 +44,8 @@ export default function StrengthEditor({ exercises, onChange }) {
             <input className="name" aria-label="Exercise" value={x.name} onChange={e => update(i, { name: e.target.value })} />
             {x.focus && <span className="focus-tag">{x.focus}</span>}
             {x.video && <a className="btn sm" href={x.video} target="_blank" rel="noopener noreferrer">Video</a>}
-            <button type="button" className="icon-btn" aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
-            <button type="button" className="icon-btn" aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
-            <button type="button" className="icon-btn" aria-label="Duplicate" onClick={() => onChange([...exercises.slice(0, i + 1), { ...x, id: uid() }, ...exercises.slice(i + 1)])}>⧉</button>
-            <button type="button" className="icon-btn" aria-label="Remove" onClick={() => onChange(exercises.filter((_, j) => j !== i))}>×</button>
+            <Actions onUp={() => move(i, -1)} onDown={() => move(i, 1)} onDel={() => onChange(exercises.filter((_, j) => j !== i))}
+              onDup={() => onChange([...exercises.slice(0, i + 1), { ...x, id: uid() }, ...exercises.slice(i + 1)])} />
           </div>
           <div className="lift-grid">
             <label>Sets<input inputMode="numeric" value={x.sets} onChange={e => update(i, { sets: e.target.value })} /></label>
@@ -59,17 +59,17 @@ export default function StrengthEditor({ exercises, onChange }) {
         </div>
       ))}
 
-      <div className="panel" style={{ padding: 10 }}>
+      <div className="lift">
         <div className="row gap">
           <input className="grow" style={{ width: 'auto' }} aria-label="Search exercises" placeholder={lib ? `Search ${lib.length.toLocaleString()} exercises` : 'Loading exercises…'}
             value={query} onChange={e => setQuery(e.target.value)} />
           <select aria-label="Filter by focus" style={{ width: 170 }} value={focus} onChange={e => setFocus(e.target.value)}>
             <option value="">All focus areas</option>{focuses.map(f => <option key={f}>{f}</option>)}
           </select>
-          <button type="button" className="btn sm" onClick={() => add(newLift(query.trim()))}>+ Custom</button>
+          <button type="button" className="btn" onClick={() => add(newLift(query.trim()))}><Icon name="plus" size={16} />Custom</button>
         </div>
         {results.length > 0 && (
-          <div className="search-results" style={{ marginTop: 8 }}>
+          <div className="search-results">
             {results.map(r => (
               <button type="button" key={r[0]} onClick={() => add(newLift(r[0], r[1], r[2], r[3]))}>
                 <span><b>{r[0]}</b><br /><span className="small muted">{r[3]}</span></span>
@@ -78,6 +78,7 @@ export default function StrengthEditor({ exercises, onChange }) {
             ))}
           </div>
         )}
+        {lib && query.trim() && !results.length && <p className="small muted">Nothing matches "{query.trim()}". Press Custom to add it as your own exercise.</p>}
       </div>
     </div>
   );

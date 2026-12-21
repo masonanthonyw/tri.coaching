@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
 import { db, q } from './db.js';
-import { trainingLoad, fmtDuration, fmtDistance, fmtSpeedFor, timeInZones, POWER_ZONES, HR_ZONES, PACE_ZONES, ZONE_COLORS, MILE } from './metrics.js';
-import { Modal, Comments } from './ui.jsx';
+import { trainingLoad, fmtDuration, fmtDistance, fmtSpeedFor, timeInZones, POWER_ZONES, HR_ZONES, PACE_ZONES, PEAK_LABELS, ZONE_COLORS, MILE } from './metrics.js';
+import { Icon } from './icons.jsx';
+import { Comments, Failed, Loading, Modal, ask } from './ui.jsx';
 
 // Sample layout: [t, hr, power, speed, altitude, cadence]
 const SERIES = [['hr', 1, 'Heart rate', 'bpm', '#D8132B'], ['power', 2, 'Power', 'W', '#B45309'],
   ['speed', 3, 'Speed', '', '#0B6FC4'], ['cad', 5, 'Cadence', '', '#7C3AED'], ['alt', 4, 'Elevation', 'ft', '#52525B']];
-const PEAK_LABELS = { 5: '5s', 15: '15s', 30: '30s', 60: '1m', 300: '5m', 600: '10m', 1200: '20m', 1800: '30m', 3600: '60m' };
 
 export default function ActivityModal({ me, athlete, activityId, onClose, onSaved }) {
   const [a, setA] = useState(null);
   const [tab, setTab] = useState('summary');
-  const [err, setErr] = useState(null);
-  useEffect(() => {
-    q(db.from('activities').select('*').eq('id', activityId).single()).then(setA).catch(e => setErr(e.message));
-  }, [activityId]);
-  if (!a) return <Modal title="Activity" onClose={onClose}>{err ? <p className="err">{err}</p> : <p className="muted">Loading…</p>}</Modal>;
+  const [msg, setMsg] = useState(null);
+  const say = e => setMsg({ text: e.message });
+  const load = () => { setMsg(null); q(db.from('activities').select('*').eq('id', activityId).single()).then(setA).catch(say); };
+  useEffect(load, [activityId]);
+  if (!a) return <Modal title="Activity" onClose={onClose}>{msg ? <Failed retry={load}>{msg.text}</Failed> : <Loading />}</Modal>;
 
   const run = a.sport === 'run';
   const ftp = run ? athlete.run_ftp : athlete.ftp;
@@ -33,7 +33,7 @@ export default function ActivityModal({ me, athlete, activityId, onClose, onSave
     ['EF', ef, a.np ? 'NP / HR' : 'm/min / HR'], ['HR drift', a.decoupling != null ? `${a.decoupling}%` : null, a.decoupling != null ? (a.decoupling <= 5 ? 'aerobically steady' : 'drifted') : ''],
     ['Cadence', a.avg_cadence && `${a.avg_cadence * cadMul} ${run ? 'spm' : 'rpm'}`],
     ['Elevation', a.elev_gain_m && `${Math.round(a.elev_gain_m * 3.28084)} ft`], ['RPE', a.rpe],
-  ].filter(([, v]) => v != null && v !== '');
+  ].filter(([k, v]) => v || (k === 'TSS' && v === 0)); // a watch without a sensor saves 0, which isn't a reading
 
   const zoneSets = [
     a.samples?.some(s => s[2]) && ftp && ['Power zones', 2, ftp, POWER_ZONES],
@@ -50,27 +50,32 @@ export default function ActivityModal({ me, athlete, activityId, onClose, onSave
       const patch = { title: f.get('title'), rpe: +f.get('rpe') || null, notes: f.get('notes') };
       const next = { ...a, ...patch };
       await q(db.from('activities').update({ ...patch, ...(a.tss == null || a.tss_method === 'rpe' ? trainingLoad(next, athlete) : {}) }).eq('id', a.id));
-      setA(next); onSaved(); setErr('Saved');
-    } catch (e) { setErr(e.message); }
+      setA(next); onSaved(); setMsg({ ok: true, text: 'Saved.' });
+    } catch (e) { say(e); }
   }
   async function recalc() {
-    const load = trainingLoad(a, athlete);
-    await q(db.from('activities').update(load).eq('id', a.id));
-    setA({ ...a, ...load }); onSaved();
+    const next = trainingLoad(a, athlete);
+    try {
+      await q(db.from('activities').update(next).eq('id', a.id));
+      setA({ ...a, ...next }); onSaved();
+      setMsg(next.tss == null ? { text: 'TSS needs a threshold for this sport. Add yours in Settings.' } : { ok: true, text: `TSS is ${Math.round(next.tss)}.` });
+    } catch (e) { say(e); }
   }
   async function remove() {
-    if (!confirm('Delete this activity?')) return;
-    await q(db.from('activities').delete().eq('id', a.id));
-    onSaved(); onClose();
+    if (!await ask('Delete this activity?')) return;
+    try { await q(db.from('activities').delete().eq('id', a.id)); onSaved(); onClose(); } catch (e) { say(e); }
   }
 
   return (
-    <Modal title={a.title} onClose={onClose} actions={<>
-      <button className="btn sm" onClick={recalc}>Recalculate TSS</button>
-      <button className="btn sm" onClick={remove}>Delete</button>
+    <Modal title={a.title || 'Activity'} onClose={onClose} footer={<>
+      <button className="btn sm ghost danger" onClick={remove}>Delete</button>
+      <button className="btn sm ghost" onClick={recalc}>Recalculate TSS</button>
+      {msg && <span className={`small ${msg.ok ? 'ok' : 'err'}`} role="status">{msg.text}</span>}
+      <span className="grow" />
+      {tab === 'summary' && <button className="btn sm red" form="activity-notes">Save notes</button>}
     </>}>
-      <p className={`small ${a.sport}`} style={{ color: 'var(--sport)', fontWeight: 700 }}>
-        {a.sport.toUpperCase()} · {new Date(a.start_time || a.date + 'T12:00').toLocaleString(undefined, { dateStyle: 'full', timeStyle: a.start_time ? 'short' : undefined })}
+      <p className={`act-when ${a.sport}`}><Icon name={a.sport} />
+        {a.sport[0].toUpperCase() + a.sport.slice(1)} · {new Date(a.start_time || a.date + 'T12:00').toLocaleString(undefined, { dateStyle: 'full', timeStyle: a.start_time ? 'short' : undefined })}
         {a.source === 'manual' && ' · entered by hand'}
       </p>
       <div className="tabs" role="tablist">
@@ -87,14 +92,12 @@ export default function ActivityModal({ me, athlete, activityId, onClose, onSave
             {hasPeaks && <Peaks pk={pk} sport={a.sport} />}
           </div>
         )}
-        <form onSubmit={saveNotes} className="panel stack">
-          <div className="grid3">
-            <label style={{ gridColumn: 'span 2' }}>Title<input name="title" defaultValue={a.title} /></label>
+        <form id="activity-notes" onSubmit={saveNotes} className="panel stack">
+          <div className="title-rpe">
+            <label>Title<input name="title" defaultValue={a.title} /></label>
             <label>RPE (1–10)<input name="rpe" type="number" min="1" max="10" defaultValue={a.rpe ?? ''} /></label>
           </div>
           <label>How it felt<textarea name="notes" rows={2} defaultValue={a.notes ?? ''} /></label>
-          {err && <p className={err === 'Saved' ? 'ok' : 'err'}>{err}</p>}
-          <div><button className="btn red sm">Save notes</button></div>
         </form>
       </>}
 
@@ -107,7 +110,7 @@ export default function ActivityModal({ me, athlete, activityId, onClose, onSave
               <td>{l.avg_cadence ? l.avg_cadence * cadMul : ''}</td></tr>
           ))}</tbody>
         </table></div>
-      ) : <p className="muted">No laps in this file.</p>)}
+      ) : <p className="empty">No laps in this file.</p>)}
 
       {tab === 'comments' && <Comments me={me} athleteId={a.athlete_id} activityId={a.id} />}
     </Modal>
@@ -174,15 +177,15 @@ function Chart({ samples, sport, cadMul }) {
     <div className="chart">
       <div className="row gap" style={{ marginBottom: 8 }}>
         {available.map(([k, , n, , c]) => (
-          <button key={k} className={`btn sm ${on.includes(k) ? 'ink' : ''}`} onClick={() => setOn(on.includes(k) ? on.filter(x => x !== k) : [...on, k])}>
+          <button key={k} className={`btn sm ${on.includes(k) ? 'ink' : ''}`} aria-pressed={on.includes(k)} onClick={() => setOn(on.includes(k) ? on.filter(x => x !== k) : [...on, k])}>
             <i className="dot" style={{ background: c }} />{n}</button>
         ))}
         <span className="grow" />
-        <span className="small muted">{hover != null ? `${fmtDuration(samples[hover][0])} · ` + lines.map(l => `${l.name} ${show(l.idx, samples[hover][l.idx], l.unit)}`).join(' · ')
+        <span className="small muted readout">{hover != null ? `${fmtDuration(samples[hover][0])} · ` + lines.map(l => `${l.name} ${show(l.idx, samples[hover][l.idx], l.unit)}`).join(' · ')
           : lines.map(l => `${l.name} avg ${show(l.idx, l.idx === 4 || l.idx === 5 ? l.avg / (l.idx === 4 ? 3.28084 : cadMul) : l.avg, l.unit)}`).join(' · ')}</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: 240 }} role="img" aria-label="Activity chart"
-        onPointerMove={move} onPointerLeave={() => setHover(null)}>
+        onPointerDown={move} onPointerMove={move} onPointerLeave={() => setHover(null)}>
         {lines.map(l => <path key={l.k} d={l.d} fill="none" stroke={l.color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" opacity=".9" />)}
         {hover != null && <line x1={(samples[hover][0] / tMax) * W} x2={(samples[hover][0] / tMax) * W} y1="0" y2={H} stroke="#0B0B0C" strokeWidth="1" vectorEffect="non-scaling-stroke" opacity=".4" />}
       </svg>

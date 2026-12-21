@@ -3,7 +3,7 @@
 // (Strava rotates refresh tokens, so the latest one is kept in the database; it is useless without the secret).
 import { summarize } from '../src/parse.js';
 import { trainingLoad } from '../src/metrics.js';
-import { readData, writeData } from '../src/firebase.js';
+import { encode, readData, writeData } from '../src/firebase.js';
 
 const env = process.env;
 const MAX_PER_RUN = 40; // Strava allows 100 requests per 15 minutes; each activity costs 1–2
@@ -78,7 +78,7 @@ export async function main() {
   }
   // Only move the start point past what was actually processed, so a capped backfill continues next run.
   data.strava = { refresh_token: tok.refresh_token, after: list.length > MAX_PER_RUN ? newest : Math.max(newest, after) };
-  await writeData(data, sha);
+  await writeData(encode(data), sha);
   console.log(`Added ${added} activit${added === 1 ? 'y' : 'ies'}.`);
 }
 

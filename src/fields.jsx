@@ -3,7 +3,7 @@ import { fmtDuration } from './metrics.js';
 import { Icon } from './icons.jsx';
 
 // "1:05:00" -> 3900, "4:30" -> 270, "45" -> 2700 (a bare number means minutes).
-export function parseClock(text) {
+function parseClock(text) {
   const s = String(text).trim();
   if (!s) return null;
   const parts = s.split(':').map(Number);
@@ -46,10 +46,12 @@ export function DatePick({ value, onChange, label, type = 'date', children }) {
   );
 }
 
-export const UNITS ={ m: 1, yd: 0.9144, km: 1000, mi: 1609.344 };
+const UNITS = { m: 1, yd: 0.9144, km: 1000, mi: 1609.344 };
 
-// Number box with a unit picker; stores meters.
-export function DistanceInput({ meters, unit = 'mi', onChange, label }) {
+// Number box with a unit picker; stores meters. The unit is the reader's choice, so it sticks even if the parent doesn't keep it.
+export function DistanceInput({ meters, unit: given = 'mi', onChange, label }) {
+  const [unit, setUnit] = useState(given);
+  useEffect(() => setUnit(given), [given]);
   const f = UNITS[unit] || 1;
   const shown = meters === '' || meters == null ? '' : +(meters / f).toFixed(unit === 'm' || unit === 'yd' ? 0 : 2);
   const [text, setText] = useState(String(shown));
@@ -57,8 +59,8 @@ export function DistanceInput({ meters, unit = 'mi', onChange, label }) {
   return (
     <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
       <input aria-label={label} inputMode="decimal" value={text} onChange={e => setText(e.target.value)}
-        onBlur={() => onChange(text === '' ? '' : +text * f, unit)} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} />
-      <select aria-label={`${label} unit`} value={unit} style={{ width: 64 }} onChange={e => onChange(meters, e.target.value)}>
+        onBlur={() => { if (text === '') onChange('', unit); else if (+text >= 0) onChange(+text * f, unit); else setText(String(shown)); }} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} />
+      <select aria-label={`${label} unit`} value={unit} style={{ width: 64 }} onChange={e => { setUnit(e.target.value); onChange(meters, e.target.value); }}>
         {Object.keys(UNITS).map(u => <option key={u}>{u}</option>)}
       </select>
     </div>

@@ -34,7 +34,7 @@ export default function LogModal({ ctx, date, meal, view: first, onClose }) {
   };
 
   return (
-    <Modal size="tall" title={`${m.name}, ${D.label(date, { weekday: 'long', month: 'short', day: 'numeric' })}`} onClose={onClose}
+    <Modal size="tall" title={D.label(date, { weekday: 'long', month: 'short', day: 'numeric' })} onClose={onClose}
       actions={<select className="meal-pick" aria-label="Meal" value={key} onChange={e => setKey(e.target.value)}>{slots.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}>
       {m.extra ? <p className="muted">There is no target for this slot today. What you log still counts toward the day.</p> : <div className="meters">
         <Meter name="Calories" eaten={m.eaten[0]} goal={m.k} unit="" /><Meter name="Carbs" eaten={m.eaten[3]} goal={m.c} />
@@ -116,7 +116,7 @@ function Finder({ ctx, add, fav, during }) {
         <input value={text} onChange={e => { setText(e.target.value); setWeb(null); setNote(''); }} aria-label="What did you eat?" placeholder="Type a food, or a whole meal: 2 eggs and toast with peanut butter" enterKeyHint="done" autoComplete="off" />
         <button type="button" className="btn" onClick={() => setScan(true)}><Icon name="barcode" />Scan</button>
       </form>
-      {note && !typed && <p className="ok small" role="status">{note} Change the amount on the right if it was more or less.</p>}
+      {note && !typed && <p className="ok small" role="status">{note} Change the amount under In this meal if it was more or less.</p>}
 
       {asMeal && (
         <div className="stack">
@@ -206,7 +206,7 @@ function Eaten({ ctx, m, swap, add, fav }) {
   return (
     <div className="stack">
       <h3>{m.items.length ? 'In this meal' : 'Nothing logged yet'}</h3>
-      {!m.items.length && <p className="small muted">Add food on the left. If you ate what the plan said, one tap logs it.</p>}
+      {!m.items.length && <p className="small muted">Add food from the lists. If you ate what the plan said, one tap logs it.</p>}
       {m.items.map((x, i) => {
         const food = foodOf(x, kit.byId), plain = /^(plan|quick)$/.test(x.i);
         return (

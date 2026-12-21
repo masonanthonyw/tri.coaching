@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { db, q } from './db.js';
 import { fmtDuration, fmtDistance, fmtSpeedFor, trainingLoad } from './metrics.js';
 import { planSummary, describe } from './structure.js';
-import { Modal, Comments } from './ui.jsx';
+import { Comments, DateModal, Modal, ask } from './ui.jsx';
 import { ClockInput, DistanceInput, DatePick } from './fields.jsx';
 import { Icon } from './icons.jsx';
 import StepEditor, { BlockPalette, WorkoutGraph } from './StepEditor.jsx';
@@ -29,6 +29,7 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
   const [lib, setLib] = useState([]);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [copying, setCopying] = useState(false);
   const saved = useRef(null); // what was last saved, to warn before throwing edits away
   const isNew = !w.id;
   const inLibrary = Boolean(libraryItem);
@@ -61,9 +62,10 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
   }
   const P = plannedRow();
 
+  const filled = ['duration', 'distance', 'avg_hr', 'avg_power', 'rpe', 'notes'].some(k => done[k] !== '' && done[k] != null);
+
   // Typing into the Completed column logs the session by hand, as in TrainingPeaks.
   async function saveCompleted(workoutId) {
-    const filled = ['duration', 'distance', 'avg_hr', 'avg_power', 'rpe', 'notes'].some(k => done[k] !== '' && done[k] != null);
     if (!act && !filled) return null;
     if (act && !manual) {
       if (String(done.rpe) === String(act.rpe ?? '') && done.notes === (act.notes ?? '')) return act;
@@ -72,7 +74,6 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
       await q(db.from('activities').update(patch).eq('id', act.id));
       return { ...act, ...patch };
     }
-    if (!done.duration) throw new Error('Enter the completed time, or clear the Completed column.');
     const sport = ['swim', 'bike', 'run', ...LIFTS].includes(w.sport) ? w.sport : w.sport === 'brick' ? 'bike' : 'other';
     const a = {
       athlete_id: athlete.id, date: w.date, sport, title: w.title.trim() || `${cap(w.sport)} workout`, source: 'manual',
@@ -88,6 +89,7 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
   }
 
   async function save(close) {
+    if (!inLibrary && manual && (act || filled) && !done.duration) return setMsg({ ok: false, text: 'Enter the completed time, or clear the Completed column.' });
     setBusy(true); setMsg(null);
     try {
       const row = { ...pick(w), title: w.title.trim() || `${cap(w.sport)} workout`, ...P, session_rpe: +w.session_rpe || null };
@@ -97,6 +99,7 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
         else await q(db.from('library').insert({ title: row.title, sport: row.sport, data: row }));
       } else if (isNew) {
         [{ id }] = await q(db.from('workouts').insert({ ...row, athlete_id: athlete.id, date: w.date, log: w.log, created_by: me.id }).select('id'));
+        set({ id }); // if the next step fails, saving again updates this workout instead of adding a second one
       } else await q(db.from('workouts').update({ ...row, date: w.date, log: w.log }).eq('id', id));
       const a = inLibrary ? null : await saveCompleted(id);
       onSaved();
@@ -107,8 +110,8 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
     } catch (e) { setMsg({ ok: false, text: e.message }); }
     setBusy(false);
   }
-  function close() {
-    if (snapshot() !== saved.current && !confirm('Discard unsaved changes?')) return;
+  async function close() {
+    if (snapshot() !== saved.current && !await ask('Discard your unsaved changes?', 'Discard')) return;
     onClose();
   }
   async function saveToLibrary() {
@@ -117,20 +120,17 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
       .then(() => setMsg({ ok: true, text: 'Saved to your library.' })).catch(e => setMsg({ ok: false, text: e.message }));
   }
   async function remove() {
-    if (!confirm(inLibrary ? 'Delete this library workout?' : 'Delete this workout?')) return;
-    if (inLibrary) await q(db.from('library').delete().eq('id', libraryItem.id));
-    else await q(db.from('workouts').delete().eq('id', w.id));
-    onSaved(); onClose();
+    if (!await ask(inLibrary ? 'Delete this library workout?' : 'Delete this workout?')) return;
+    try { await q(inLibrary ? db.from('library').delete().eq('id', libraryItem.id) : db.from('workouts').delete().eq('id', w.id)); onSaved(); onClose(); }
+    catch (e) { setMsg({ ok: false, text: e.message }); }
   }
-  async function copyTo() {
-    const date = prompt('Copy to which date? (YYYY-MM-DD)', D.addDays(w.date, 7));
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  async function copyTo(date) {
     await q(db.from('workouts').insert({ ...pick(w), ...P, athlete_id: athlete.id, date, created_by: me.id }))
       .then(() => { setMsg({ ok: true, text: `Copied to ${D.label(date)}.` }); onSaved(); }).catch(e => setMsg({ ok: false, text: e.message }));
   }
   async function unlink() {
-    await q(db.from('workouts').update({ activity_id: null }).eq('id', w.id));
-    set({ activity_id: null }); setAct(null); setDone(fromAct(null)); onSaved();
+    try { await q(db.from('workouts').update({ activity_id: null }).eq('id', w.id)); set({ activity_id: null }); setAct(null); setDone(fromAct(null)); onSaved(); }
+    catch (e) { setMsg({ ok: false, text: e.message }); }
   }
   function applyTemplate(key) {
     const src = key.startsWith('b:') ? templates[+key.slice(2)].data : lib.find(l => l.id === key.slice(2))?.data;
@@ -155,13 +155,13 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
     </div>
   );
   const footer = <>
-    {!isNew && !inLibrary && <button className="btn sm ghost" onClick={copyTo}>Copy to date</button>}
+    {!isNew && !inLibrary && <button className="btn sm ghost" onClick={() => setCopying(true)}>Copy to date</button>}
     {!inLibrary && <button className="btn sm ghost" onClick={saveToLibrary}>Save to library</button>}
     {(!isNew || libraryItem?.id) && <button className="btn sm ghost danger" onClick={remove}>Delete</button>}
     {msg && <span className={msg.ok ? 'ok small' : 'err small'} role="status">{msg.text}</span>}
     <span className="grow" />
     <button className="btn sm ghost" onClick={close}>Cancel</button>
-    <button className="btn sm" disabled={busy} onClick={() => save(false)}>Save</button>
+    <button className="btn sm" disabled={busy} onClick={() => save(false)}>{busy ? 'Saving…' : 'Save'}</button>
     <button className="btn sm red" disabled={busy} onClick={() => save(true)}>Save &amp; close</button>
   </>;
 
@@ -264,15 +264,16 @@ export default function WorkoutModal({ me, athlete, workout, fit, onClose, onSav
             <h3>{lifts ? 'Lifts' : 'Workout details'}</h3>
             {lifts ? <span className="small muted">Group letters (A1, A2…) mark supersets</span>
               : hasSteps && <button className="btn sm ghost" onClick={() => navigator.clipboard?.writeText(`${w.title}\n${describe(w.steps, w.sport, athlete)}`)
-                .then(() => setMsg({ ok: true, text: 'Workout copied as text.' }))}>Copy as text</button>}
+                .then(() => setMsg({ ok: true, text: 'Workout copied as text.' })).catch(() => setMsg({ ok: false, text: "Couldn't copy on this device." }))}>Copy as text</button>}
           </div>
           {lifts ? <>
             <StrengthEditor exercises={w.exercises || []} onChange={exercises => set({ exercises })} />
             {!inLibrary && w.exercises?.length > 0 && <><h3>Log your sets</h3><StrengthLog exercises={w.exercises} log={w.log || {}} onChange={log => set({ log })} /></>}
           </> : hasSteps ? <StepEditor items={w.steps} sport={w.sport} athlete={athlete} onChange={steps => set({ steps })} />
-            : <p className="empty">The steps of your workout show here once you click a block above. Or just type the planned time, distance and TSS on the left.</p>}
+            : <p className="empty">The steps of your workout show here once you add a block above. Or just type the planned time, distance and TSS on the left.</p>}
         </div>
       </div>
+      {copying && <DateModal title="Copy to another day" action="Copy" value={D.addDays(w.date, 7)} onPick={copyTo} onClose={() => setCopying(false)} />}
     </Modal>
   );
 }

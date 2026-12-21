@@ -1,12 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
-import { db, q } from './db.js';
+import { ACTIVITY_COLS, db, q } from './db.js';
 import { fmtDuration, fmtDistance } from './metrics.js';
 import * as D from './dates.js';
 import { Icon } from './icons.jsx';
 import WorkoutModal from './WorkoutModal.jsx';
 import ActivityModal from './ActivityModal.jsx';
-import { AddMenu, PlannedChip, ActivityChip, LIST, fitnessByDay } from './Calendar.jsx';
+import { AddMenu, PlannedChip, ActivityChip, fitnessByDay } from './Calendar.jsx';
 import { NextMeal } from './fuelui.jsx';
+import { Failed, Loading } from './ui.jsx';
 
 const DAYS = 7; // today plus the next six days
 
@@ -20,16 +21,18 @@ export default function Home({ me, athlete, goTo }) {
   const from = D.addDays(t, -120), to = D.addDays(t, DAYS - 1);
 
   const load = useCallback(async () => {
+    setErr(null);
     const [workouts, activities] = await Promise.all([
       q(db.from('workouts').select('*').eq('athlete_id', athlete.id).gte('date', D.monday(t)).lte('date', to)),
-      q(db.from('activities').select(LIST).eq('athlete_id', athlete.id).gte('date', from).lte('date', to)),
+      q(db.from('activities').select(ACTIVITY_COLS).eq('athlete_id', athlete.id).gte('date', from).lte('date', to)),
     ]);
     setData({ workouts, activities, fit: fitnessByDay([], activities, workouts, from, to) });
   }, [athlete.id, t, from, to]);
-  useEffect(() => { load().catch(e => setErr(e.message)); }, [load]);
+  const reload = () => load().catch(e => setErr(e.message));
+  useEffect(() => { reload(); }, [load]);
 
-  if (err) return <p className="err">{err}</p>;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (err) return <Failed retry={reload}>{err}</Failed>;
+  if (!data) return <Loading />;
   const { workouts, activities, fit } = data;
   const linked = new Set(workouts.map(w => w.activity_id).filter(Boolean));
   const actById = Object.fromEntries(activities.map(a => [a.id, a]));
@@ -40,15 +43,15 @@ export default function Home({ me, athlete, goTo }) {
   const sum = (xs, f) => xs.reduce((s, x) => s + (f(x) || 0), 0);
   const recent = activities.filter(a => a.date <= t).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 6);
 
-  const Day = ({ day, big }) => {
+  const dayCard = (day, big) => {
     const plans = workouts.filter(w => w.date === day);
     const extras = activities.filter(a => a.date === day && !linked.has(a.id));
     return (
-      <div className={`home-day${big ? ' big' : ''}`}>
+      <div key={day} className={`home-day${big ? ' big' : ''}`}>
         <div className="home-day-head">
           <h2>{day === t ? 'Today' : day === D.addDays(t, 1) ? 'Tomorrow' : D.label(day, { weekday: 'long' })}
             <span className="muted"> {D.label(day, { month: 'short', day: 'numeric' })}</span></h2>
-          <button className="icon-btn" aria-label={`Add to ${D.label(day)}`} onClick={() => setAdding(day)}><Icon name="plus" /></button>
+          <button className="icon-btn" aria-label={`Add to ${D.label(day)}`} title="Add a workout" onClick={() => setAdding(day)}><Icon name="plus" /></button>
         </div>
         <div className="home-chips">
           {plans.map(w => <PlannedChip key={w.id} w={w} act={actById[w.activity_id]} today={t} onClick={() => setOpen({ kind: 'workout', item: w })} />)}
@@ -63,11 +66,11 @@ export default function Home({ me, athlete, goTo }) {
   return (
     <section className="home">
       <div className="home-main">
-        <Day day={t} big />
-        <Day day={D.addDays(t, 1)} big />
+        {dayCard(t, true)}
+        {dayCard(D.addDays(t, 1), true)}
         <div className="panel">
           <div className="panel-head"><h2>Coming up</h2><button className="link" onClick={() => goTo('calendar')}>Open calendar</button></div>
-          {Array.from({ length: DAYS - 2 }, (_, i) => <Day key={i} day={D.addDays(t, i + 2)} />)}
+          {Array.from({ length: DAYS - 2 }, (_, i) => dayCard(D.addDays(t, i + 2)))}
         </div>
       </div>
 
@@ -120,9 +123,9 @@ export default function Home({ me, athlete, goTo }) {
       {adding && <AddMenu date={adding} onClose={() => setAdding(null)}
         onPick={s => { setAdding(null); setOpen({ kind: 'workout', item: { athlete_id: athlete.id, date: adding, sport: s, steps: [], exercises: [] } }); }} />}
       {open?.kind === 'workout' && <WorkoutModal me={me} athlete={athlete} workout={open.item} fit={fit[open.item.date]}
-        onClose={() => setOpen(null)} onSaved={load} onOpenActivity={a => setOpen({ kind: 'activity', item: a })} />}
+        onClose={() => setOpen(null)} onSaved={reload} onOpenActivity={a => setOpen({ kind: 'activity', item: a })} />}
       {open?.kind === 'activity' && <ActivityModal me={me} athlete={athlete} activityId={open.item.id}
-        onClose={() => setOpen(null)} onSaved={load} />}
+        onClose={() => setOpen(null)} onSaved={reload} />}
     </section>
   );
 }

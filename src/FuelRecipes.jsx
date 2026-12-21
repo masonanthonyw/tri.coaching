@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { db, q } from './db.js';
 import * as D from './dates.js';
 import { Icon } from './icons.jsx';
-import { Modal } from './ui.jsx';
+import { Modal, ask } from './ui.jsx';
 import { clock, mealLevel, refKg } from './fuel.js';
 import { SLOTS, allowed, groceries, kitchen, logRecipe, measure, nice, say, searchFoods, searchRecipes, tidy, unitsOf } from './food.js';
 import { Level, num } from './fuelui.jsx';
@@ -66,7 +66,7 @@ export function RecipeModal({ ctx, r, x: portion = 1, date, meal, onClose }) {
   const log = async () => { await edit(day, d => ({ ...d, items: [...d.items, logRecipe(r, to, x)], skipped: d.skipped.filter(k => k !== to) })); setMsg(`Logged to ${meals.find(m => m.key === to).name.toLowerCase()}, ${D.label(day)}.`); };
   const shop = async () => { const cart = n.cart || []; await tweak({ cart: cart.some(c => c.r === r.id) ? cart.map(c => (c.r === r.id ? { ...c, x: c.x + make } : c)) : [...cart, { r: r.id, x: make }] }); setMsg('Added to your grocery list.'); };
   async function remove() {
-    if (!confirm(`Delete ${r.t}?`)) return;
+    if (!await ask(`Delete ${r.t}?`)) return;
     await act(q(db.from('recipes').delete().eq('id', r.id)));
     onClose();
   }
@@ -88,7 +88,7 @@ export function RecipeModal({ ctx, r, x: portion = 1, date, meal, onClose }) {
       </div>
       <div className="recipe-body">
         <div>
-          <div className="row between"><h3>Ingredients</h3><span className="row gap"><button className="btn sm" aria-label="Fewer servings" disabled={make <= 1} onClick={() => setMake(make - 1)}>−</button><span>Makes {make}</span><button className="btn sm" aria-label="More servings" onClick={() => setMake(make + 1)}>+</button></span></div>
+          <div className="row between"><h3>Ingredients</h3><span className="row gap"><button className="btn sm" aria-label="Fewer servings" disabled={make <= 1} onClick={() => setMake(make - 1)}><Icon name="minus" size={14} /></button><span>Makes {make}</span><button className="btn sm" aria-label="More servings" onClick={() => setMake(make + 1)}><Icon name="plus" size={14} /></button></span></div>
           <ul className="ings">{r.ing.filter(([id]) => kit.byId[id]).map(([id, g, note], i) => <li key={i}>{line(kit.byId[id], (g * make) / r.y, note)}</li>)}</ul>
         </div>
         <div>
@@ -164,15 +164,15 @@ export function Groceries({ ctx }) {
         <div className="panel-head"><h2>Recipes on the list</h2></div>
         {cart.map(c => { const r = kit.recipes.find(k => k.id === c.r); return r && (
           <div key={c.r} className="cart-row"><button className="plain grow" onClick={() => ctx.openRecipe(r)}>{r.t}</button>
-            <button className="btn sm" aria-label={`Fewer servings of ${r.t}`} onClick={() => tweak({ cart: c.x > 1 ? cart.map(y => (y === c ? { ...c, x: c.x - 1 } : y)) : cart.filter(y => y !== c) })}>−</button>
+            <button className="btn sm" aria-label={`Fewer servings of ${r.t}`} onClick={() => tweak({ cart: c.x > 1 ? cart.map(y => (y === c ? { ...c, x: c.x - 1 } : y)) : cart.filter(y => y !== c) })}><Icon name="minus" size={14} /></button>
             <span>{c.x} serving{c.x > 1 ? 's' : ''}</span>
-            <button className="btn sm" aria-label={`More servings of ${r.t}`} onClick={() => tweak({ cart: cart.map(y => (y === c ? { ...c, x: c.x + 1 } : y)) })}>+</button></div>); })}
+            <button className="btn sm" aria-label={`More servings of ${r.t}`} onClick={() => tweak({ cart: cart.map(y => (y === c ? { ...c, x: c.x + 1 } : y)) })}><Icon name="plus" size={14} /></button></div>); })}
         {!cart.length && <p className="muted">Open a recipe and press Add to groceries. <button className="link" onClick={() => ctx.go('recipes')}>Browse recipes</button></p>}
         <form className="row gap" onSubmit={add} style={{ marginTop: 12 }}><input name="item" aria-label="Add something else" placeholder="Add something else" maxLength={60} className="grow" style={{ width: 'auto' }} /><button className="btn">Add</button></form>
       </div>
       <div className="panel">
         <div className="panel-head"><h2>Shopping list</h2><span className="row gap">{msg && <span className="ok small" role="status">{msg}</span>}
-          {rows.length > 0 && <><button className="btn sm" onClick={copy}>Copy as text</button><button className="btn sm ghost" onClick={() => confirm('Clear the whole list?') && tweak({ cart: [], got: [], extra: [] })}>Clear</button></>}</span></div>
+          {rows.length > 0 && <><button className="btn sm" onClick={copy}>Copy as text</button><button className="btn sm ghost" onClick={async () => await ask('Clear the whole list?', 'Clear') && tweak({ cart: [], got: [], extra: [] })}>Clear</button></>}</span></div>
         {rows.map(([name, xs]) => (
           <div key={name} className="aisle"><h3 className="menu-h">{name}</h3>
             {xs.map(x => <label key={x.id} className={`buy${got.includes(x.id) ? ' got' : ''}`}><input type="checkbox" checked={got.includes(x.id)} onChange={() => tick(x.id)} /><span className="grow">{x.name}</span><span className="muted">{x.text}</span></label>)}</div>
