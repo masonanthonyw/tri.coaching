@@ -37,7 +37,9 @@ export async function main() {
   const tok = await fetch('https://www.strava.com/oauth/token', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: env.STRAVA_CLIENT_ID, client_secret: env.STRAVA_CLIENT_SECRET,
-      grant_type: 'refresh_token', refresh_token: state.refresh_token || env.STRAVA_REFRESH_TOKEN }),
+      ...(state.refresh_token || env.STRAVA_REFRESH_TOKEN
+        ? { grant_type: 'refresh_token', refresh_token: state.refresh_token || env.STRAVA_REFRESH_TOKEN }
+        : { grant_type: 'authorization_code', code: env.STRAVA_CODE }) }), // first run: one-time code from the Authorize page
   }).then(r => r.json());
   if (!tok.access_token) throw new Error(`Strava sign-in failed: ${JSON.stringify(tok)}`);
 

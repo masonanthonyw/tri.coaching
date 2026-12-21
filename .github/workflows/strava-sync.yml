@@ -3,6 +3,7 @@ on:
   schedule: [{ cron: '23 * * * *' }] # every hour
   workflow_dispatch:
     inputs:
+      strava_code: { description: 'First time only: the code from the Strava Authorize page', default: '' }
       backfill_days: { description: 'On the first run, how many days of history to pull', default: '30' }
 concurrency: strava-sync
 jobs:
@@ -13,6 +14,7 @@ jobs:
       STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
       STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
       TRI_USERNAME: ${{ vars.TRI_USERNAME }}
+      STRAVA_CODE: ${{ inputs.strava_code }}
       BACKFILL_DAYS: ${{ inputs.backfill_days }}
     steps:
       - uses: actions/checkout@v4
