@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { db, q, exportData, importData, disconnect } from './db.js';
-import { FILE_URL, PATH } from './github.js';
+import { db, q, exportData, importData } from './db.js';
 import { parsePace, fmtDuration, POWER_ZONES, HR_ZONES } from './metrics.js';
 
 const mmss = s => (s ? fmtDuration(s) : '');
@@ -101,18 +100,17 @@ function Backup({ setMsg }) {
   async function restore(e) {
     const file = e.target.files[0];
     e.target.value = '';
-    if (!file || !confirm('Replace all the app data in GitHub with this backup?')) return;
+    if (!file || !confirm('Replace all the app data with this backup?')) return;
     try { await importData(await file.text()); location.reload(); }
     catch (err) { setMsg({ ok: false, text: err.message }); }
   }
   return (
     <div className="panel stack">
       <p className="eyebrow">Data</p>
-      <p>Everything is saved in <a href={FILE_URL} target="_blank" rel="noreferrer">{PATH}</a> in your GitHub repo, and every change is a commit, so its history is kept there too.</p>
+      <p>Everything is saved online in your free Firebase database, and a copy goes into data/db.json in your GitHub repo every day.</p>
       <div className="row gap">
         <button className="btn ink sm" onClick={download}>Download backup</button>
         <label className="btn ghost sm">Restore backup<input type="file" accept=".json,application/json" hidden onChange={restore} /></label>
-        <button className="btn ghost sm" onClick={() => confirm('Remove the GitHub token from this device? You will need to paste it again.') && (disconnect(), location.reload())}>Disconnect this device</button>
       </div>
     </div>
   );

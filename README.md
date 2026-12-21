@@ -10,7 +10,7 @@ A triathlon training and coaching web app (installable on iPad from Safari: Shar
 
 ## Where data lives
 
-All accounts and data are saved in `data/db.json` in this repo, through the GitHub API. Each device pastes a fine-grained token (this repo only, Contents: Read and write) once; it is kept in that browser's storage only. Every save is a commit, so the history is in git. Saving data does not redeploy the site. The repo is public, so keep personal details out.
+All accounts and data are saved online in a free Firebase Realtime Database (project `tri-coach-5bc14`), so every device sees the same data with nothing to set up. The app talks to its REST API (`src/firebase.js`); the database rules open only `/tri`, to anyone, which is fine for this personal test app but means nothing private should go in. Saves are guarded by Firebase's ETag, so two devices can't overwrite each other. A GitHub Action copies the data into `data/db.json` every day (`.github/workflows/backup-data.yml`).
 
 ## Develop
 

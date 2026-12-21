@@ -1,6 +1,6 @@
-// The app's backend: a small query API (shaped like Supabase's) over one JSON file, data/db.json in the
-// GitHub repo (see github.js). Which account is signed in stays on each device; everything else is in GitHub.
-import { readData, writeData, getToken, setToken } from './github.js';
+// The app's backend: a small query API (shaped like Supabase's) over one online JSON document in Firebase
+// (see firebase.js). Which account is signed in stays on each device; everything else is online.
+import { readData, writeData } from './firebase.js';
 
 const empty = () => ({ users: [], profiles: [], coach_athletes: [], invites: [], activities: [], workouts: [], comments: [], library: [] });
 let state = null, sha = null, saving = Promise.resolve(), busy = 0;
@@ -20,7 +20,7 @@ function save() {
   const snapshot = JSON.stringify(state);
   saving = saving.catch(() => {}).then(async () => {
     try { sha = await writeData(JSON.parse(snapshot), sha); }
-    catch (err) { state = null; throw err; } // reload from GitHub on the next call
+    catch (err) { state = null; throw err; } // reload on the next call
   });
   return saving;
 }
@@ -28,17 +28,10 @@ const emit = (event = 'change') => listeners.forEach(fn => fn(event, session));
 
 // When the app comes back to the front, pick up changes made on another device.
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || !state || !getToken()) return;
+  if (document.visibilityState !== 'visible' || !state) return;
   const remote = await readData().catch(() => null);
   if (remote && remote.sha !== sha && !busy) { state = { ...empty(), ...remote.data }; sha = remote.sha; emit('refresh'); }
 });
-
-export async function connect(token) {
-  setToken(token);
-  state = null;
-  try { await load(); } catch (err) { setToken(null); throw err; }
-}
-export function disconnect() { setToken(null); state = null; setSession(null); }
 
 export async function exportData() { return JSON.stringify(await load()); }
 export async function importData(json) {
@@ -57,7 +50,7 @@ function setSession(s) {
   s ? localStorage.setItem('session', JSON.stringify(s)) : localStorage.removeItem('session');
   emit();
 }
-// The data file is public, so passwords get a slow salted hash.
+// Anyone can read the data, so passwords get a slow salted hash.
 const ITER = 210000;
 async function hash(password, salt, iterations = ITER) {
   const enc = new TextEncoder();
@@ -150,7 +143,7 @@ export const db = {
     return { data: null, error: null };
   },
   auth: {
-    async getSession() { return { data: { session: getToken() ? session : null }, error: null }; },
+    async getSession() { return { data: { session }, error: null }; },
     onAuthStateChange(fn) { listeners.add(fn); return { data: { subscription: { unsubscribe: () => listeners.delete(fn) } } }; },
     async signUp({ email, password, options }) {
       await load();
@@ -167,13 +160,13 @@ export const db = {
     async signInWithPassword({ email, password }) {
       await load();
       const u = state.users.find(x => x.email === email.trim().toLowerCase());
-      // Accounts from before the move to GitHub have no iter and must reset their password.
+      // Accounts from the first, on-device version have no iter and must reset their password.
       if (!u?.iter || u.hash !== await hash(password, u.salt, u.iter)) return fail('Wrong username or password');
       setSession({ user: { id: u.id, email: u.email } });
       return { data: { session }, error: null };
     },
     async signOut() { setSession(null); return { error: null }; },
-    // Whoever can write the repo can already change any account, so a reset here exposes nothing new.
+    // Anyone can already change the open data, so a reset here exposes nothing new.
     async resetPassword({ email, password }) {
       await load();
       const u = state.users.find(x => x.email === email.trim().toLowerCase());

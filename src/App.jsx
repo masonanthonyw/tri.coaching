@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { db, q, connect } from './db.js';
-import { getToken, NEW_TOKEN_URL, PATH, REPO } from './github.js';
+import { db, q } from './db.js';
 import Calendar from './Calendar.jsx';
 import Dashboard from './Dashboard.jsx';
 import Athletes from './Athletes.jsx';
@@ -8,52 +7,19 @@ import Library from './Library.jsx';
 import Settings from './Settings.jsx';
 
 export default function App() {
-  const [linked, setLinked] = useState(!!getToken());
   const [session, setSession] = useState(undefined);
   const [rev, setRev] = useState(0); // bumps when another device changed the data, to reload every view
   useEffect(() => {
     db.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = db.auth.onAuthStateChange((e, s) => { setSession(s); if (e === 'refresh') setRev(r => r + 1); });
     return () => data.subscription.unsubscribe();
-  }, [linked]);
-  if (!linked) return <Connect onDone={() => setLinked(true)} />;
+  }, []);
   if (session === undefined) return <div className="center muted">Loading…</div>;
   if (!session) return <Auth />;
   return <Shell key={`${session.user.id}-${rev}`} userId={session.user.id} />;
 }
 
 const Brand = () => <div className="brand"><span className="mark">MWA</span><span>Tri Coach</span></div>;
-
-function Connect({ onDone }) {
-  const [token, setToken] = useState('');
-  const [msg, setMsg] = useState(null);
-  const [busy, setBusy] = useState(false);
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true); setMsg(null);
-    try { await connect(token); onDone(); } catch (err) { setMsg(err.message); }
-    setBusy(false);
-  }
-  return (
-    <div className="auth">
-      <Brand />
-      <form className="panel" onSubmit={submit}>
-        <p className="eyebrow">Connect your data</p>
-        <h1>Saved in GitHub</h1>
-        <p className="small">Workouts and accounts are saved in <b>{PATH}</b> in your <b>{REPO}</b> repo. Each device needs a GitHub token once.</p>
-        <ol className="small steps">
-          <li>Open <a href={NEW_TOKEN_URL} target="_blank" rel="noreferrer">Create a GitHub token</a>.</li>
-          <li>Repository access: <b>Only select repositories</b>, then pick <b>tri.coaching</b>.</li>
-          <li>Permissions: <b>Contents</b> set to <b>Read and write</b>. Generate it, copy it, and paste it here.</li>
-        </ol>
-        <label>GitHub token<input type="password" value={token} onChange={e => setToken(e.target.value)} autoComplete="off" required /></label>
-        {msg && <p className="err" role="status">{msg}</p>}
-        <button className="btn red" disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</button>
-        <p className="small muted">The token is kept in this browser only. Anyone can read the repo, so leave personal details out.</p>
-      </form>
-    </div>
-  );
-}
 
 function Auth() {
   const [mode, setMode] = useState('in');
@@ -110,7 +76,7 @@ function Auth() {
           {mode !== 'up' && <button type="button" className="link" onClick={() => setMode('up')}>Create an account</button>}
           {mode === 'in' && <button type="button" className="link" onClick={() => setMode('reset')}>Forgot password</button>}
         </div>
-        <p className="small muted">Accounts and workouts are saved in your GitHub repo, which anyone can read.</p>
+        <p className="small muted">Accounts and workouts are saved online, so they're on every device. Anyone can read them, so keep personal details out.</p>
       </form>
     </div>
   );
